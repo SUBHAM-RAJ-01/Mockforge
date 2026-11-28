@@ -581,4 +581,85 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
+
+    @Test
+    void exportImportAndOpenApiWorkEndToEnd() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Catalog API",
+                                  "basePath": "/catalog",
+                                  "storageMode": "EPHEMERAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Products",
+                                  "fields": [
+                                    {"name": "sku", "type": "STRING", "required": true},
+                                    {"name": "price", "type": "NUMBER", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/endpoints")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "method": "GET",
+                                  "path": "/health-custom",
+                                  "statusCode": 200,
+                                  "responseBody": "{\\"ok\\": true}"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // Export OpenAPI 3.0.3 spec
+        mockMvc.perform(get("/_mockforge/v1/projects/" + projectId + "/openapi.json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").value("3.0.3"))
+                .andExpect(jsonPath("$.info.title").value("Catalog API"))
+                .andExpect(jsonPath("$.paths['/products'].get").exists())
+                .andExpect(jsonPath("$.paths['/health-custom'].get").exists())
+                .andExpect(jsonPath("$.components.schemas.Products.properties.sku.type").value("string"));
+
+        // Export bundle
+        MvcResult exportRes = mockMvc.perform(get("/_mockforge/v1/projects/" + projectId + "/export"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.formatVersion").value("1.0"))
+                .andExpect(jsonPath("$.resources", hasSize(1)))
+                .andExpect(jsonPath("$.customEndpoints", hasSize(1)))
+                .andReturn();
+
+        String bundleJson = exportRes.getResponse().getContentAsString();
+
+        // Import bundle as a new project
+        MvcResult importRes = mockMvc.perform(post("/_mockforge/v1/projects/import")
+                        .param("name", "Cloned Catalog")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bundleJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Cloned Catalog"))
+                .andReturn();
+
+        String clonedId = objectMapper.readTree(importRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(get("/_mockforge/v1/projects/" + clonedId + "/resources"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].slug").value("products"));
+
+        mockMvc.perform(get("/_mockforge/v1/projects/" + clonedId + "/endpoints"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].path").value("/health-custom"));
+    }
 }

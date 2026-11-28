@@ -93,6 +93,36 @@ export function ProjectWorkspacePage() {
     showToast({ type, text });
   };
 
+  const downloadJson = (data: Record<string, unknown>, filename: string) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportBundle = async () => {
+    try {
+      const bundle = await projectsApi.exportBundle(projectId);
+      downloadJson(bundle, `${project?.slug ?? 'project'}.mockforge.json`);
+      showToast({ type: 'success', text: 'Exported .mockforge.json bundle.' });
+    } catch (err) {
+      showToast({ type: 'error', text: extractErrorMessage(err) });
+    }
+  };
+
+  const handleExportOpenApi = async () => {
+    try {
+      const spec = await projectsApi.exportOpenApi(projectId);
+      downloadJson(spec, `${project?.slug ?? 'project'}.openapi.json`);
+      showToast({ type: 'success', text: 'Exported OpenAPI 3.0.3 spec.' });
+    } catch (err) {
+      showToast({ type: 'error', text: extractErrorMessage(err) });
+    }
+  };
+
   if (projectLoading) {
     return (
       <div className="page-stack">
@@ -137,7 +167,21 @@ export function ProjectWorkspacePage() {
             <span className="meta-chip">v{project.configVersion}</span>
           </div>
         </div>
-        <div className="inline-actions">
+        <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleExportBundle}
+          >
+            Export JSON
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleExportOpenApi}
+          >
+            OpenAPI 3.0
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"

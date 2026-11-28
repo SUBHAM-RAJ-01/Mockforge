@@ -82,6 +82,18 @@ export const projectsApi = {
     );
     return data;
   },
+  exportBundle: async (id: string): Promise<Record<string, unknown>> => {
+    const { data } = await apiClient.get<Record<string, unknown>>(`/projects/${id}/export`);
+    return data;
+  },
+  importBundle: async (bundle: Record<string, unknown>): Promise<Project> => {
+    const { data } = await apiClient.post<Project>('/projects/import', bundle);
+    return data;
+  },
+  exportOpenApi: async (id: string): Promise<Record<string, unknown>> => {
+    const { data } = await apiClient.get<Record<string, unknown>>(`/projects/${id}/openapi.json`);
+    return data;
+  },
 };
 
 export interface MonitorStats {

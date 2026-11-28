@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi } from '@/api/client';
@@ -15,6 +15,30 @@ export function ProjectsPage() {
   const [storageMode, setStorageMode] = useState<StorageMode>('PERSISTENT');
   const [description, setDescription] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const importMutation = useMutation({
+    mutationFn: (bundle: Record<string, unknown>) => projectsApi.importBundle(bundle),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      setFormError(null);
+    },
+    onError: (err) => setFormError(extractErrorMessage(err)),
+  });
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const json = JSON.parse(text) as Record<string, unknown>;
+      importMutation.mutate(json);
+    } catch {
+      setFormError('Invalid .mockforge.json file');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const { data: projects = [], isLoading, error } = useQuery({
     queryKey: ['projects'],
@@ -67,13 +91,30 @@ export function ProjectsPage() {
           <h2>Projects</h2>
           <p className="muted">Local mock API workspaces, schemas, and active endpoints.</p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setShowForm((prev) => !prev)}
-        >
-          {showForm ? 'Cancel' : '+ New Project'}
-        </button>
+        <div className="inline-actions">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.mockforge.json"
+            style={{ display: 'none' }}
+            onChange={handleImportFile}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={importMutation.isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {importMutation.isPending ? 'Importing...' : 'Import .mockforge.json'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setShowForm((prev) => !prev)}
+          >
+            {showForm ? 'Cancel' : '+ New Project'}
+          </button>
+        </div>
       </div>
 
       {showForm && (
