@@ -23,6 +23,8 @@ public class QueryOptions {
 
     private List<Sort> sorts;
 
+    private List<String> expand;
+
     @Data
     @Builder
     public static class Filter {

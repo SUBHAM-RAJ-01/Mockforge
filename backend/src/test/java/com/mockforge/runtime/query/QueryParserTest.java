@@ -65,4 +65,29 @@ class QueryParserTest {
         assertEquals(QueryOptions.SortDirection.ASC, options.getSorts().get(0).getDirection());
         assertEquals(QueryOptions.SortDirection.DESC, options.getSorts().get(1).getDirection());
     }
+
+    @Test
+    void parsesShorthandOperatorsSortByOrderAndExpand() {
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("age_gte", "18");
+        params.add("role", "admin");
+        params.add("sortBy", "name,age");
+        params.add("order", "asc,desc");
+        params.add("expand", "orders,profile");
+
+        QueryOptions options = parser.parse(params);
+        assertEquals(2, options.getFilters().size());
+        assertTrue(options.getFilters().stream().anyMatch(f ->
+                f.getField().equals("age") && f.getOperator() == QueryOptions.FilterOperator.GTE && f.getValue().equals(18)));
+        assertTrue(options.getFilters().stream().anyMatch(f ->
+                f.getField().equals("role") && f.getOperator() == QueryOptions.FilterOperator.EQ && f.getValue().equals("admin")));
+
+        assertEquals(2, options.getSorts().size());
+        assertEquals("name", options.getSorts().get(0).getField());
+        assertEquals(QueryOptions.SortDirection.ASC, options.getSorts().get(0).getDirection());
+        assertEquals("age", options.getSorts().get(1).getField());
+        assertEquals(QueryOptions.SortDirection.DESC, options.getSorts().get(1).getDirection());
+
+        assertEquals(java.util.List.of("orders", "profile"), options.getExpand());
+    }
 }

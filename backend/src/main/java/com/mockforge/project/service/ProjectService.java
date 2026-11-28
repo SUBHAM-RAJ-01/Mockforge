@@ -6,6 +6,8 @@ import com.mockforge.project.domain.ProjectStatus;
 import com.mockforge.project.dto.CreateProjectRequest;
 import com.mockforge.project.dto.UpdateProjectRequest;
 import com.mockforge.project.repository.ProjectRepository;
+import com.mockforge.relationship.domain.Relationship;
+import com.mockforge.relationship.repository.RelationshipRepository;
 import com.mockforge.resource.domain.Resource;
 import com.mockforge.resource.repository.ResourceRepository;
 import com.mockforge.runtime.SnapshotRegistry;
@@ -29,6 +31,7 @@ public class ProjectService {
 
     private final ProjectRepository projectRepository;
     private final ResourceRepository resourceRepository;
+    private final RelationshipRepository relationshipRepository;
     private final SnapshotCompiler snapshotCompiler;
     private final SnapshotRegistry snapshotRegistry;
 
@@ -150,15 +153,17 @@ public class ProjectService {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Project not found: " + id));
 
-        // Load all resources for this project
+        // Load all resources and relationships for this project
         List<Resource> resources = resourceRepository.findByProjectId(id);
 
         if (resources.isEmpty()) {
             throw new IllegalArgumentException("Cannot publish project without resources");
         }
 
+        List<Relationship> relationships = relationshipRepository.findByProjectId(id);
+
         // Compile snapshot
-        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources);
+        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships);
 
         // Register snapshot (atomic replacement)
         snapshotRegistry.registerSnapshot(snapshot);

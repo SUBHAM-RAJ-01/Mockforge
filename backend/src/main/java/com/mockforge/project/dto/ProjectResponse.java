@@ -32,6 +32,7 @@ public class ProjectResponse {
         response.setBasePath(project.getBasePath());
         response.setStorageMode(project.getStorageMode());
         response.setStatus(project.getStatus());
+        response.setDescription(project.getDescription());
         response.setConfigVersion(project.getConfigVersion());
         response.setCreatedAt(project.getCreatedAt());
         response.setUpdatedAt(project.getUpdatedAt());

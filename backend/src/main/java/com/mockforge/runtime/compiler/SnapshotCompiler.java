@@ -3,6 +3,7 @@ package com.mockforge.runtime.compiler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mockforge.project.domain.Project;
+import com.mockforge.relationship.domain.Relationship;
 import com.mockforge.resource.domain.Resource;
 import com.mockforge.resource.domain.ResourceField;
 import com.mockforge.runtime.model.RuntimeSnapshot;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,17 +31,31 @@ public class SnapshotCompiler {
      * Compile a project and its resources into a runtime snapshot.
      */
     public RuntimeSnapshot compile(Project project, List<Resource> resources) {
-        log.info("Compiling snapshot for project: id={}, resources={}", 
-                project.getId(), resources.size());
+        return compile(project, resources, Collections.emptyList());
+    }
+
+    /**
+     * Compile a project, its resources, and relationships into a runtime snapshot.
+     */
+    public RuntimeSnapshot compile(Project project, List<Resource> resources, List<Relationship> relationships) {
+        log.info("Compiling snapshot for project: id={}, resources={}, relationships={}",
+                project.getId(), resources.size(), relationships.size());
 
         List<RuntimeSnapshot.ResourceRuntime> runtimeResources = resources.stream()
                 .map(this::compileResource)
                 .collect(Collectors.toList());
 
         Map<String, RuntimeSnapshot.ResourceRuntime> resourcesBySlug = new HashMap<>();
+        Map<String, RuntimeSnapshot.ResourceRuntime> resourcesById = new HashMap<>();
         for (RuntimeSnapshot.ResourceRuntime res : runtimeResources) {
             resourcesBySlug.put(res.getSlug(), res);
+            resourcesById.put(res.getId(), res);
         }
+
+        List<RuntimeSnapshot.RelationshipRuntime> runtimeRelationships = relationships.stream()
+                .map(rel -> compileRelationship(rel, resourcesById))
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
 
         RuntimeSnapshot snapshot = new RuntimeSnapshot(
                 project.getId(),
@@ -48,13 +64,36 @@ public class SnapshotCompiler {
                 project.getStorageMode(),
                 project.getConfigVersion(),
                 runtimeResources,
-                resourcesBySlug
+                resourcesBySlug,
+                runtimeRelationships
         );
 
-        log.info("Compiled snapshot: version={}, resources={}, basePath={}", 
-                snapshot.getConfigVersion(), snapshot.getResources().size(), snapshot.getBasePath());
+        log.info("Compiled snapshot: version={}, resources={}, relationships={}, basePath={}",
+                snapshot.getConfigVersion(), snapshot.getResources().size(),
+                snapshot.getRelationships().size(), snapshot.getBasePath());
 
         return snapshot;
+    }
+
+    private RuntimeSnapshot.RelationshipRuntime compileRelationship(
+            Relationship rel,
+            Map<String, RuntimeSnapshot.ResourceRuntime> resourcesById) {
+        RuntimeSnapshot.ResourceRuntime source = resourcesById.get(rel.getSourceResourceId());
+        RuntimeSnapshot.ResourceRuntime target = resourcesById.get(rel.getTargetResourceId());
+        if (source == null || target == null) {
+            log.warn("Skipping relationship {} with missing resource(s)", rel.getId());
+            return null;
+        }
+        return new RuntimeSnapshot.RelationshipRuntime(
+                rel.getId(),
+                source.getId(),
+                source.getSlug(),
+                target.getId(),
+                target.getSlug(),
+                rel.getRelationType(),
+                rel.getSourceField(),
+                rel.getTargetField()
+        );
     }
 
     /**

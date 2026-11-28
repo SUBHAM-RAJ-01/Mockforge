@@ -202,4 +202,119 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.data[0].title").value("Widget"));
     }
+
+    @Test
+    void relationshipsShorthandQueryAndExpandWorkEndToEnd() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Shop API",
+                                  "basePath": "/shop",
+                                  "storageMode": "PERSISTENT"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        MvcResult usersRes = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Users",
+                                  "fields": [
+                                    {"name": "name", "type": "STRING", "required": true},
+                                    {"name": "age", "type": "INTEGER"}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String usersResourceId = objectMapper.readTree(usersRes.getResponse().getContentAsString()).get("id").asText();
+
+        MvcResult ordersRes = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Orders",
+                                  "fields": [
+                                    {"name": "userId", "type": "STRING", "required": true},
+                                    {"name": "total", "type": "NUMBER", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String ordersResourceId = objectMapper.readTree(ordersRes.getResponse().getContentAsString()).get("id").asText();
+
+        // Create ONE_TO_MANY relationship Users -> Orders
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/relationships")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "sourceResourceId": "%s",
+                                  "targetResourceId": "%s",
+                                  "relationType": "ONE_TO_MANY"
+                                }
+                                """.formatted(usersResourceId, ordersResourceId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sourceField").value("id"))
+                .andExpect(jsonPath("$.targetField").value("userId"));
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        // Create users
+        MvcResult u1 = mockMvc.perform(post("/shop/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Zara", "age": 25}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String zaraId = objectMapper.readTree(u1.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/shop/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Aaron", "age": 19}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/shop/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Kid", "age": 12}
+                                """))
+                .andExpect(status().isCreated());
+
+        // Create orders for Zara via management record endpoint
+        mockMvc.perform(post("/_mockforge/v1/resources/" + ordersResourceId + "/records")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"userId": "%s", "total": 49.5}
+                                """.formatted(zaraId)))
+                .andExpect(status().isCreated());
+
+        // Shorthand query: ?age_gte=18&sortBy=name&order=asc
+        mockMvc.perform(get("/shop/users?age_gte=18&sortBy=name&order=asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("Aaron"))
+                .andExpect(jsonPath("$.data[1].name").value("Zara"));
+
+        // Nested relationship route: GET /shop/users/{id}/orders
+        mockMvc.perform(get("/shop/users/" + zaraId + "/orders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.data[0].total").value(49.5));
+
+        // Expand query: GET /shop/users/{id}?expand=orders
+        mockMvc.perform(get("/shop/users/" + zaraId + "?expand=orders"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orders", hasSize(1)))
+                .andExpect(jsonPath("$.orders[0].userId").value(zaraId));
+    }
 }

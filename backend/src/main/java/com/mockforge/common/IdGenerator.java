@@ -53,4 +53,8 @@ public class IdGenerator {
     public static String generateRecordId() {
         return generate("rec");
     }
+
+    public static String generateRelationshipId() {
+        return generate("rel");
+    }
 }

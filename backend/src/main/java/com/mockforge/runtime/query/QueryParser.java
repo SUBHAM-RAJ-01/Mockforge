@@ -5,15 +5,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Parser for query string parameters into QueryOptions.
- * 
+ *
  * Supported formats:
  * - Pagination: ?page=1&limit=20
- * - Filtering: ?filter=name:eq:John&filter=age:gte:18
- * - Sorting: ?sort=name:asc&sort=createdAt:desc
+ * - Filtering: ?filter=name:eq:John&filter=age:gte:18 OR ?age_gte=18&name_contains=John&status=active
+ * - Sorting: ?sort=name:asc&sort=createdAt:desc OR ?sortBy=name&order=asc
+ * - Expand: ?expand=orders,profile
  */
 @Component
 @Slf4j
@@ -23,10 +28,24 @@ public class QueryParser {
     private static final int DEFAULT_LIMIT = 20;
     private static final int MAX_LIMIT = 100;
 
+    private static final Set<String> RESERVED_PARAMS = Set.of(
+            "page", "limit", "filter", "sort", "sortBy", "order", "expand", "include"
+    );
+
+    private static final Map<String, QueryOptions.FilterOperator> SUFFIX_OPERATORS = Map.of(
+            "_eq", QueryOptions.FilterOperator.EQ,
+            "_ne", QueryOptions.FilterOperator.NE,
+            "_gt", QueryOptions.FilterOperator.GT,
+            "_gte", QueryOptions.FilterOperator.GTE,
+            "_lt", QueryOptions.FilterOperator.LT,
+            "_lte", QueryOptions.FilterOperator.LTE,
+            "_contains", QueryOptions.FilterOperator.CONTAINS
+    );
+
     /**
      * Parse query parameters into QueryOptions.
      */
-    public QueryOptions parse(java.util.Map<String, List<String>> params) {
+    public QueryOptions parse(Map<String, List<String>> params) {
         QueryOptions.QueryOptionsBuilder builder = QueryOptions.builder();
 
         // Parse pagination
@@ -39,52 +58,112 @@ public class QueryParser {
         if (limit < 1) {
             limit = DEFAULT_LIMIT;
         }
-
-        // Enforce maximum limit
         if (limit > MAX_LIMIT) {
             log.warn("Limit {} exceeds maximum {}, capping to max", limit, MAX_LIMIT);
             limit = MAX_LIMIT;
         }
-        
+
         builder.page(page).limit(limit);
 
-        // Parse filters
+        // Parse filters (both ?filter=field:op:val and ?field_op=val / ?field=val)
+        List<QueryOptions.Filter> filters = new ArrayList<>();
         List<String> filterParams = params.get("filter");
-        if (filterParams != null && !filterParams.isEmpty()) {
-            List<QueryOptions.Filter> filters = new ArrayList<>();
+        if (filterParams != null) {
             for (String filterParam : filterParams) {
                 parseFilter(filterParam).ifPresent(filters::add);
             }
-            if (!filters.isEmpty()) {
-                builder.filters(filters);
+        }
+        for (Map.Entry<String, List<String>> entry : params.entrySet()) {
+            String key = entry.getKey();
+            if (RESERVED_PARAMS.contains(key) || entry.getValue() == null || entry.getValue().isEmpty()) {
+                continue;
+            }
+            for (String rawVal : entry.getValue()) {
+                parseShorthandFilter(key, rawVal).ifPresent(filters::add);
             }
         }
+        if (!filters.isEmpty()) {
+            builder.filters(filters);
+        }
 
-        // Parse sorts
+        // Parse sorts (?sort=field:dir and ?sortBy=field1,field2&order=asc,desc)
+        List<QueryOptions.Sort> sorts = new ArrayList<>();
         List<String> sortParams = params.get("sort");
-        if (sortParams != null && !sortParams.isEmpty()) {
-            List<QueryOptions.Sort> sorts = new ArrayList<>();
+        if (sortParams != null) {
             for (String sortParam : sortParams) {
                 parseSort(sortParam).ifPresent(sorts::add);
             }
-            if (!sorts.isEmpty()) {
-                builder.sorts(sorts);
+        }
+        String sortBy = getFirst(params, "sortBy");
+        if (sortBy != null && !sortBy.isBlank()) {
+            String order = getFirst(params, "order");
+            String[] fields = sortBy.split(",");
+            String[] orders = order != null ? order.split(",") : new String[0];
+            for (int i = 0; i < fields.length; i++) {
+                String field = fields[i].trim();
+                if (field.isEmpty()) {
+                    continue;
+                }
+                String dirStr = i < orders.length ? orders[i].trim() : (orders.length > 0 ? orders[0].trim() : "asc");
+                sorts.add(QueryOptions.Sort.builder()
+                        .field(field)
+                        .direction(parseSortDirection(dirStr))
+                        .build());
             }
+        }
+        if (!sorts.isEmpty()) {
+            builder.sorts(sorts);
+        }
+
+        // Parse expand/include
+        List<String> expand = new ArrayList<>();
+        addCommaSeparated(params.get("expand"), expand);
+        addCommaSeparated(params.get("include"), expand);
+        if (!expand.isEmpty()) {
+            builder.expand(expand);
         }
 
         return builder.build();
     }
 
-    /**
-     * Parse a filter parameter.
-     * Format: field:operator:value
-     * Example: age:gte:18
-     */
-    private java.util.Optional<QueryOptions.Filter> parseFilter(String filterParam) {
+    private void addCommaSeparated(List<String> values, List<String> target) {
+        if (values == null) {
+            return;
+        }
+        for (String v : values) {
+            if (v != null && !v.isBlank()) {
+                Arrays.stream(v.split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .forEach(target::add);
+            }
+        }
+    }
+
+    private Optional<QueryOptions.Filter> parseShorthandFilter(String key, String rawVal) {
+        for (Map.Entry<String, QueryOptions.FilterOperator> suffixEntry : SUFFIX_OPERATORS.entrySet()) {
+            String suffix = suffixEntry.getKey();
+            if (key.endsWith(suffix) && key.length() > suffix.length()) {
+                String field = key.substring(0, key.length() - suffix.length());
+                return Optional.of(QueryOptions.Filter.builder()
+                        .field(field)
+                        .operator(suffixEntry.getValue())
+                        .value(parseValue(rawVal))
+                        .build());
+            }
+        }
+        return Optional.of(QueryOptions.Filter.builder()
+                .field(key)
+                .operator(QueryOptions.FilterOperator.EQ)
+                .value(parseValue(rawVal))
+                .build());
+    }
+
+    private Optional<QueryOptions.Filter> parseFilter(String filterParam) {
         String[] parts = filterParam.split(":", 3);
         if (parts.length != 3) {
             log.warn("Invalid filter format: {}", filterParam);
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
         String field = parts[0];
@@ -96,53 +175,44 @@ public class QueryParser {
             operator = QueryOptions.FilterOperator.valueOf(operatorStr.toUpperCase());
         } catch (IllegalArgumentException e) {
             log.warn("Invalid filter operator: {}", operatorStr);
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
-        // Parse value - attempt to convert to appropriate type
-        Object value = parseValue(valueStr);
-
-        return java.util.Optional.of(QueryOptions.Filter.builder()
+        return Optional.of(QueryOptions.Filter.builder()
                 .field(field)
                 .operator(operator)
-                .value(value)
+                .value(parseValue(valueStr))
                 .build());
     }
 
-    /**
-     * Parse a sort parameter.
-     * Format: field:direction
-     * Example: name:asc
-     */
-    private java.util.Optional<QueryOptions.Sort> parseSort(String sortParam) {
+    private Optional<QueryOptions.Sort> parseSort(String sortParam) {
         String[] parts = sortParam.split(":", 2);
-        if (parts.length < 1) {
+        if (parts.length < 1 || parts[0].isBlank()) {
             log.warn("Invalid sort format: {}", sortParam);
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
 
         String field = parts[0];
-        QueryOptions.SortDirection direction = QueryOptions.SortDirection.ASC;
+        QueryOptions.SortDirection direction = parts.length == 2
+                ? parseSortDirection(parts[1])
+                : QueryOptions.SortDirection.ASC;
 
-        if (parts.length == 2) {
-            try {
-                direction = QueryOptions.SortDirection.valueOf(parts[1].toUpperCase());
-            } catch (IllegalArgumentException e) {
-                log.warn("Invalid sort direction: {}, defaulting to ASC", parts[1]);
-            }
-        }
-
-        return java.util.Optional.of(QueryOptions.Sort.builder()
+        return Optional.of(QueryOptions.Sort.builder()
                 .field(field)
                 .direction(direction)
                 .build());
     }
 
-    /**
-     * Parse a string value into its appropriate type.
-     */
+    private QueryOptions.SortDirection parseSortDirection(String dirStr) {
+        try {
+            return QueryOptions.SortDirection.valueOf(dirStr.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            log.warn("Invalid sort direction: {}, defaulting to ASC", dirStr);
+            return QueryOptions.SortDirection.ASC;
+        }
+    }
+
     private Object parseValue(String valueStr) {
-        // Try boolean
         if ("true".equalsIgnoreCase(valueStr)) {
             return true;
         }
@@ -150,25 +220,19 @@ public class QueryParser {
             return false;
         }
 
-        // Try integer
         try {
             return Integer.parseInt(valueStr);
         } catch (NumberFormatException ignored) {
         }
 
-        // Try double
         try {
             return Double.parseDouble(valueStr);
         } catch (NumberFormatException ignored) {
         }
 
-        // Default to string
         return valueStr;
     }
 
-    /**
-     * Parse integer with default value.
-     */
     private int parseInteger(String value, int defaultValue) {
         if (value == null || value.isEmpty()) {
             return defaultValue;
@@ -181,10 +245,7 @@ public class QueryParser {
         }
     }
 
-    /**
-     * Get first value from multi-value map.
-     */
-    private String getFirst(java.util.Map<String, List<String>> params, String key) {
+    private String getFirst(Map<String, List<String>> params, String key) {
         List<String> values = params.get(key);
         return (values != null && !values.isEmpty()) ? values.get(0) : null;
     }

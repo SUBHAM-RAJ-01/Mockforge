@@ -1,8 +1,10 @@
 package com.mockforge.runtime.model;
 
 import com.mockforge.project.domain.StorageMode;
+import com.mockforge.relationship.domain.RelationType;
 import lombok.Data;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +22,37 @@ public class RuntimeSnapshot {
     private final Long configVersion;
     private final List<ResourceRuntime> resources;
     private final Map<String, ResourceRuntime> resourcesBySlug;
+    private final List<RelationshipRuntime> relationships;
+
+    public RuntimeSnapshot(
+            String projectId,
+            String projectName,
+            String basePath,
+            StorageMode storageMode,
+            Long configVersion,
+            List<ResourceRuntime> resources,
+            Map<String, ResourceRuntime> resourcesBySlug) {
+        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug, Collections.emptyList());
+    }
+
+    public RuntimeSnapshot(
+            String projectId,
+            String projectName,
+            String basePath,
+            StorageMode storageMode,
+            Long configVersion,
+            List<ResourceRuntime> resources,
+            Map<String, ResourceRuntime> resourcesBySlug,
+            List<RelationshipRuntime> relationships) {
+        this.projectId = projectId;
+        this.projectName = projectName;
+        this.basePath = basePath;
+        this.storageMode = storageMode;
+        this.configVersion = configVersion;
+        this.resources = resources;
+        this.resourcesBySlug = resourcesBySlug;
+        this.relationships = relationships != null ? relationships : Collections.emptyList();
+    }
 
     /**
      * Find a resource by slug.
@@ -78,5 +111,17 @@ public class RuntimeSnapshot {
         private final Boolean unique;
         private final Object defaultValue;
         private final Integer position;
+    }
+
+    @Data
+    public static class RelationshipRuntime {
+        private final String id;
+        private final String sourceResourceId;
+        private final String sourceResourceSlug;
+        private final String targetResourceId;
+        private final String targetResourceSlug;
+        private final RelationType relationType;
+        private final String sourceField;
+        private final String targetField;
     }
 }

@@ -1,5 +1,6 @@
 package com.mockforge.runtime.controller;
 
+import com.mockforge.relationship.domain.RelationType;
 import com.mockforge.runtime.SnapshotRegistry;
 import com.mockforge.runtime.model.RuntimeSnapshot;
 import com.mockforge.runtime.query.QueryParser;
@@ -15,14 +16,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 /**
  * Dynamic CRUD controller that handles all API requests based on active runtime snapshots.
- * Routes: {basePath}/{resourceSlug} and {basePath}/{resourceSlug}/{id}
+ * Routes:
+ * - {basePath}/{resourceSlug}
+ * - {basePath}/{resourceSlug}/{id}
+ * - {basePath}/{sourceSlug}/{id}/{targetSlug} (nested relationship GET)
  */
 @RestController
 @RequiredArgsConstructor
@@ -37,14 +38,12 @@ public class DynamicCRUDController {
     private record RouteTarget(
             RuntimeSnapshot snapshot,
             RuntimeSnapshot.ResourceRuntime resource,
-            String recordId
+            String recordId,
+            String nestedSlug
     ) {}
 
     /**
-     * Handle GET requests for collections or single items.
-     * Examples:
-     * - GET /api/users?page=1&limit=20&filter=age:gte:18
-     * - GET /api/users/rec_123
+     * Handle GET requests for collections, single items, or nested relationship collections.
      */
     @GetMapping("/**")
     public ResponseEntity<?> handleGet(
@@ -56,38 +55,165 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        RouteResolution resolution = resolveRoute(path);
+        RouteResolution resolution = resolveRoute(path, true);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
         }
 
         RouteTarget target = resolution.target();
         DataStore dataStore = dataStoreFactory.getDataStore(target.snapshot().getStorageMode());
+        QueryOptions queryOptions = queryParser.parse(params);
 
-        if (target.recordId() != null) {
-            log.debug("GET single: path={}, id={}", path, target.recordId());
-            return dataStore.findById(target.resource().getId(), target.recordId())
-                    .<ResponseEntity<?>>map(ResponseEntity::ok)
-                    .orElseGet(() -> notFound("Record not found: " + target.recordId()));
+        // Nested relationship route: /{sourceSlug}/{id}/{targetSlug}
+        if (target.nestedSlug() != null) {
+            return handleNestedGet(target, dataStore, queryOptions);
         }
 
+        // Single record route: /{slug}/{id}
+        if (target.recordId() != null) {
+            log.debug("GET single: path={}, id={}", path, target.recordId());
+            Optional<Map<String, Object>> recordOpt = dataStore.findById(target.resource().getId(), target.recordId());
+            if (recordOpt.isEmpty()) {
+                return notFound("Record not found: " + target.recordId());
+            }
+            Map<String, Object> record = new HashMap<>(recordOpt.get());
+            expandRelationships(target.snapshot(), target.resource(), List.of(record), queryOptions.getExpand(), dataStore);
+            return ResponseEntity.ok(record);
+        }
+
+        // Collection route: /{slug}
         log.debug("GET collection: path={}", path);
-        QueryOptions queryOptions = queryParser.parse(params);
         List<Map<String, Object>> records = dataStore.findAll(target.resource().getId(), queryOptions);
+        expandRelationships(target.snapshot(), target.resource(), records, queryOptions.getExpand(), dataStore);
         long total = dataStore.count(target.resource().getId(), queryOptions.getFilters());
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("data", records);
-        response.put("page", queryOptions.getPage());
-        response.put("limit", queryOptions.getLimit());
-        response.put("total", total);
+        return ResponseEntity.ok(buildPaginatedResponse(records, queryOptions, total));
+    }
 
-        return ResponseEntity.ok(response);
+    private ResponseEntity<?> handleNestedGet(
+            RouteTarget target,
+            DataStore dataStore,
+            QueryOptions queryOptions) {
+
+        Optional<Map<String, Object>> parentOpt = dataStore.findById(target.resource().getId(), target.recordId());
+        if (parentOpt.isEmpty()) {
+            return notFound("Record not found: " + target.recordId());
+        }
+
+        RuntimeSnapshot snapshot = target.snapshot();
+        RuntimeSnapshot.ResourceRuntime targetResource = snapshot.getResource(target.nestedSlug());
+        if (targetResource == null) {
+            return notFound("Resource not found: " + target.nestedSlug());
+        }
+
+        Optional<ResolvedRelation> relOpt = findRelation(snapshot, target.resource().getSlug(), target.nestedSlug());
+        if (relOpt.isEmpty()) {
+            return notFound("No relationship defined from '" + target.resource().getSlug()
+                    + "' to '" + target.nestedSlug() + "'");
+        }
+
+        ResolvedRelation rel = relOpt.get();
+        Object parentKeyValue = parentOpt.get().get(rel.parentField());
+        if (parentKeyValue == null) {
+            return ResponseEntity.ok(buildPaginatedResponse(List.of(), queryOptions, 0));
+        }
+
+        List<QueryOptions.Filter> combinedFilters = new ArrayList<>();
+        if (queryOptions.getFilters() != null) {
+            combinedFilters.addAll(queryOptions.getFilters());
+        }
+        combinedFilters.add(QueryOptions.Filter.builder()
+                .field(rel.childField())
+                .operator(QueryOptions.FilterOperator.EQ)
+                .value(parentKeyValue)
+                .build());
+
+        QueryOptions nestedOptions = QueryOptions.builder()
+                .page(queryOptions.getPage())
+                .limit(queryOptions.getLimit())
+                .filters(combinedFilters)
+                .sorts(queryOptions.getSorts())
+                .expand(queryOptions.getExpand())
+                .build();
+
+        List<Map<String, Object>> related = dataStore.findAll(targetResource.getId(), nestedOptions);
+        expandRelationships(snapshot, targetResource, related, queryOptions.getExpand(), dataStore);
+        long total = dataStore.count(targetResource.getId(), combinedFilters);
+
+        return ResponseEntity.ok(buildPaginatedResponse(related, nestedOptions, total));
+    }
+
+    private void expandRelationships(
+            RuntimeSnapshot snapshot,
+            RuntimeSnapshot.ResourceRuntime sourceResource,
+            List<Map<String, Object>> records,
+            List<String> expandSlugs,
+            DataStore dataStore) {
+
+        if (expandSlugs == null || expandSlugs.isEmpty() || records.isEmpty()) {
+            return;
+        }
+
+        for (String expandSlug : expandSlugs) {
+            Optional<ResolvedRelation> relOpt = findRelation(snapshot, sourceResource.getSlug(), expandSlug);
+            RuntimeSnapshot.ResourceRuntime targetResource = snapshot.getResource(expandSlug);
+            if (relOpt.isEmpty() || targetResource == null) {
+                continue;
+            }
+
+            ResolvedRelation rel = relOpt.get();
+            for (Map<String, Object> record : records) {
+                Object parentKey = record.get(rel.parentField());
+                if (parentKey == null) {
+                    record.put(expandSlug, rel.toOne() ? null : List.of());
+                    continue;
+                }
+
+                QueryOptions lookup = QueryOptions.builder()
+                        .page(1)
+                        .limit(rel.toOne() ? 1 : 100)
+                        .filters(List.of(QueryOptions.Filter.builder()
+                                .field(rel.childField())
+                                .operator(QueryOptions.FilterOperator.EQ)
+                                .value(parentKey)
+                                .build()))
+                        .build();
+
+                List<Map<String, Object>> matches = dataStore.findAll(targetResource.getId(), lookup);
+                if (rel.toOne()) {
+                    record.put(expandSlug, matches.isEmpty() ? null : matches.get(0));
+                } else {
+                    record.put(expandSlug, matches);
+                }
+            }
+        }
+    }
+
+    private record ResolvedRelation(String parentField, String childField, boolean toOne) {}
+
+    private Optional<ResolvedRelation> findRelation(
+            RuntimeSnapshot snapshot,
+            String parentSlug,
+            String childSlug) {
+
+        for (RuntimeSnapshot.RelationshipRuntime rel : snapshot.getRelationships()) {
+            if (rel.getSourceResourceSlug().equals(parentSlug) && rel.getTargetResourceSlug().equals(childSlug)) {
+                boolean toOne = rel.getRelationType() == RelationType.ONE_TO_ONE
+                        || rel.getRelationType() == RelationType.MANY_TO_ONE;
+                return Optional.of(new ResolvedRelation(rel.getSourceField(), rel.getTargetField(), toOne));
+            }
+            // Reverse traversal for MANY_TO_ONE / ONE_TO_MANY / ONE_TO_ONE
+            if (rel.getTargetResourceSlug().equals(parentSlug) && rel.getSourceResourceSlug().equals(childSlug)) {
+                boolean toOne = rel.getRelationType() == RelationType.ONE_TO_ONE
+                        || rel.getRelationType() == RelationType.ONE_TO_MANY;
+                return Optional.of(new ResolvedRelation(rel.getTargetField(), rel.getSourceField(), toOne));
+            }
+        }
+        return Optional.empty();
     }
 
     /**
      * Handle POST requests to create new records.
-     * Example: POST /api/users {"name": "John", "email": "john@example.com"}
      */
     @PostMapping("/**")
     public ResponseEntity<?> createRecord(
@@ -99,7 +225,7 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        RouteResolution resolution = resolveRoute(path);
+        RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
         }
@@ -125,7 +251,6 @@ public class DynamicCRUDController {
 
     /**
      * Handle PUT requests to replace/update records.
-     * Example: PUT /api/users/rec_123 {"name": "Jane", "email": "jane@example.com"}
      */
     @PutMapping("/**")
     public ResponseEntity<?> updateRecord(
@@ -137,7 +262,7 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        RouteResolution resolution = resolveRoute(path);
+        RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
         }
@@ -168,7 +293,6 @@ public class DynamicCRUDController {
 
     /**
      * Handle PATCH requests to partially update records.
-     * Example: PATCH /api/users/rec_123 {"name": "Jane"}
      */
     @PatchMapping("/**")
     public ResponseEntity<?> patchRecord(
@@ -180,7 +304,7 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        RouteResolution resolution = resolveRoute(path);
+        RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
         }
@@ -211,7 +335,6 @@ public class DynamicCRUDController {
 
     /**
      * Handle DELETE requests.
-     * Example: DELETE /api/users/rec_123
      */
     @DeleteMapping("/**")
     public ResponseEntity<?> deleteRecord(HttpServletRequest request) {
@@ -220,7 +343,7 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
-        RouteResolution resolution = resolveRoute(path);
+        RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
         }
@@ -240,13 +363,29 @@ public class DynamicCRUDController {
                 : notFound("Record not found: " + target.recordId());
     }
 
+    private Map<String, Object> buildPaginatedResponse(
+            List<Map<String, Object>> records,
+            QueryOptions queryOptions,
+            long total) {
+        int limit = Math.max(1, queryOptions.getLimit());
+        int totalPages = total == 0 ? 0 : (int) Math.ceil((double) total / limit);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("data", records);
+        response.put("page", queryOptions.getPage());
+        response.put("limit", limit);
+        response.put("total", total);
+        response.put("totalPages", totalPages);
+        return response;
+    }
+
     private boolean isReservedPath(String path) {
         return path.startsWith("/_mockforge");
     }
 
     private record RouteResolution(RouteTarget target, ResponseEntity<?> errorResponse) {}
 
-    private RouteResolution resolveRoute(String path) {
+    private RouteResolution resolveRoute(String path, boolean allowNested) {
         Optional<RuntimeSnapshot> snapshotOpt = snapshotRegistry.findByBasePath(path);
         if (snapshotOpt.isEmpty()) {
             return new RouteResolution(null, notFound("No project found for path: " + path));
@@ -267,7 +406,8 @@ public class DynamicCRUDController {
         }
 
         String[] segments = remainder.split("/");
-        if (segments.length > 2) {
+        int maxSegments = allowNested ? 3 : 2;
+        if (segments.length > maxSegments) {
             return new RouteResolution(null, notFound("Unsupported route path: " + path));
         }
 
@@ -277,8 +417,9 @@ public class DynamicCRUDController {
             return new RouteResolution(null, notFound("Resource not found: " + resourceSlug));
         }
 
-        String recordId = segments.length == 2 ? segments[1] : null;
-        return new RouteResolution(new RouteTarget(snapshot, resource, recordId), null);
+        String recordId = segments.length >= 2 ? segments[1] : null;
+        String nestedSlug = segments.length == 3 ? segments[2] : null;
+        return new RouteResolution(new RouteTarget(snapshot, resource, recordId, nestedSlug), null);
     }
 
     private String normalizeBasePath(String basePath) {
