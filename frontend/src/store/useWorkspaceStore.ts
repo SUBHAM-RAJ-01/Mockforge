@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type WorkspaceTab = 'resources' | 'endpoints' | 'scenarios' | 'relationships' | 'data';
+export type WorkspaceTab = 'resources' | 'endpoints' | 'scenarios' | 'inspector' | 'relationships' | 'data';
 
 export interface ToastMessage {
   type: 'success' | 'error';

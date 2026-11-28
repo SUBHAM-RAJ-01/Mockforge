@@ -32,7 +32,7 @@ class MockForgeEndToEndIntegrationTest {
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
         Path dbPath = tempDir.resolve("mockforge-test.db");
-        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + dbPath.toAbsolutePath() + "?date_class=TEXT");
+        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + dbPath.toAbsolutePath() + "?date_class=TEXT&journal_mode=WAL&busy_timeout=5000");
         registry.add("mockforge.home", () -> tempDir.toAbsolutePath().toString());
     }
 
@@ -520,5 +520,65 @@ class MockForgeEndToEndIntegrationTest {
         mockMvc.perform(get("/chaos/tasks"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    void requestInspectorCapturesRedactsFiltersAndClearsLogs() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Inspector API",
+                                  "basePath": "/insp",
+                                  "storageMode": "EPHEMERAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Notes",
+                                  "fields": [
+                                    {"name": "body", "type": "STRING", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/insp/notes")
+                        .header("Authorization", "Bearer super-secret-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\": \"hello inspector\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/insp/notes?page=1"))
+                .andExpect(status().isOk());
+
+        // Verify both requests captured and Authorization redacted
+        mockMvc.perform(get("/_mockforge/v1/projects/" + projectId + "/logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[?(@.method=='POST')].headers.Authorization").value(hasItem("***REDACTED***")));
+
+        // Verify method filter
+        mockMvc.perform(get("/_mockforge/v1/projects/" + projectId + "/logs?method=GET"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].query").value("page=1"));
+
+        // Clear logs
+        mockMvc.perform(delete("/_mockforge/v1/projects/" + projectId + "/logs"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/_mockforge/v1/projects/" + projectId + "/logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 }

@@ -234,3 +234,19 @@ export interface CreateSimulationRuleRequest {
   seed?: number;
   enabled?: boolean;
 }
+
+export interface RequestLog {
+  id: string;
+  projectId: string;
+  requestId: string;
+  method: HttpMethod;
+  path: string;
+  status: number;
+  durationMs: number;
+  query?: string | null;
+  headers: Record<string, string>;
+  requestBody?: string | null;
+  scenario?: string | null;
+  responsePreview?: string | null;
+  createdAt: string;
+}

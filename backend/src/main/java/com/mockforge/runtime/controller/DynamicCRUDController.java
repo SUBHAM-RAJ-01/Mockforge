@@ -1,5 +1,7 @@
 package com.mockforge.runtime.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mockforge.inspector.service.RequestLogService;
 import com.mockforge.relationship.domain.RelationType;
 import com.mockforge.runtime.SnapshotRegistry;
 import com.mockforge.runtime.handler.CustomResponseHandler;
@@ -43,6 +45,8 @@ public class DynamicCRUDController {
     private final ResourceLoader resourceLoader;
     private final CustomResponseHandler customResponseHandler;
     private final SimulationEngine simulationEngine;
+    private final RequestLogService requestLogService;
+    private final ObjectMapper objectMapper;
 
     private record RouteTarget(
             RuntimeSnapshot snapshot,
@@ -58,18 +62,24 @@ public class DynamicCRUDController {
     public ResponseEntity<?> handleGet(
             HttpServletRequest request,
             @RequestParam MultiValueMap<String, String> params) {
-
+        long startNanos = System.nanoTime();
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
-
         if (snapshotRegistry.findByBasePath(path).isEmpty()) {
             ResponseEntity<?> staticResponse = tryServeStaticOrSpa(path);
             if (staticResponse != null) {
                 return staticResponse;
             }
         }
+        return logAndReturn(path, request, null, startNanos, executeGet(path, request, params));
+    }
+
+    private ResponseEntity<?> executeGet(
+            String path,
+            HttpServletRequest request,
+            MultiValueMap<String, String> params) {
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -251,11 +261,18 @@ public class DynamicCRUDController {
     public ResponseEntity<?> createRecord(
             HttpServletRequest request,
             @RequestBody(required = false) Map<String, Object> data) {
-
+        long startNanos = System.nanoTime();
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+        return logAndReturn(path, request, data, startNanos, executePost(path, request, data));
+    }
+
+    private ResponseEntity<?> executePost(
+            String path,
+            HttpServletRequest request,
+            Map<String, Object> data) {
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -298,11 +315,18 @@ public class DynamicCRUDController {
     public ResponseEntity<?> updateRecord(
             HttpServletRequest request,
             @RequestBody(required = false) Map<String, Object> data) {
-
+        long startNanos = System.nanoTime();
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+        return logAndReturn(path, request, data, startNanos, executePut(path, request, data));
+    }
+
+    private ResponseEntity<?> executePut(
+            String path,
+            HttpServletRequest request,
+            Map<String, Object> data) {
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -350,11 +374,18 @@ public class DynamicCRUDController {
     public ResponseEntity<?> patchRecord(
             HttpServletRequest request,
             @RequestBody(required = false) Map<String, Object> data) {
-
+        long startNanos = System.nanoTime();
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+        return logAndReturn(path, request, data, startNanos, executePatch(path, request, data));
+    }
+
+    private ResponseEntity<?> executePatch(
+            String path,
+            HttpServletRequest request,
+            Map<String, Object> data) {
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -400,10 +431,15 @@ public class DynamicCRUDController {
      */
     @DeleteMapping("/**")
     public ResponseEntity<?> deleteRecord(HttpServletRequest request) {
+        long startNanos = System.nanoTime();
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
+        return logAndReturn(path, request, null, startNanos, executeDelete(path, request));
+    }
+
+    private ResponseEntity<?> executeDelete(String path, HttpServletRequest request) {
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -486,6 +522,58 @@ public class DynamicCRUDController {
             }
         }
         return null;
+    }
+
+    private ResponseEntity<?> logAndReturn(
+            String path,
+            HttpServletRequest request,
+            Map<String, Object> body,
+            long startNanos,
+            ResponseEntity<?> response) {
+        snapshotRegistry.findByBasePath(path).ifPresent(snapshot -> {
+            long durationMs = (System.nanoTime() - startNanos) / 1_000_000L;
+            Map<String, String> headers = new LinkedHashMap<>();
+            Enumeration<String> headerNames = request.getHeaderNames();
+            while (headerNames != null && headerNames.hasMoreElements()) {
+                String h = headerNames.nextElement();
+                headers.put(h, request.getHeader(h));
+            }
+            String reqBodyStr = null;
+            if (body != null && !body.isEmpty()) {
+                try {
+                    reqBodyStr = objectMapper.writeValueAsString(body);
+                } catch (Exception ignored) {
+                    reqBodyStr = body.toString();
+                }
+            }
+            String respPreview = null;
+            if (response.getBody() != null) {
+                try {
+                    respPreview = response.getBody() instanceof String s
+                            ? s
+                            : objectMapper.writeValueAsString(response.getBody());
+                } catch (Exception ignored) {
+                    respPreview = String.valueOf(response.getBody());
+                }
+            }
+            String scenario = request.getHeader("X-MockForge-Scenario");
+            if (scenario == null || scenario.isBlank()) {
+                scenario = snapshot.getActiveScenarioName();
+            }
+            requestLogService.captureAsync(
+                    snapshot.getProjectId(),
+                    request.getMethod(),
+                    path,
+                    request.getQueryString(),
+                    headers,
+                    reqBodyStr,
+                    response.getStatusCode().value(),
+                    durationMs,
+                    scenario,
+                    respPreview
+            );
+        });
+        return response;
     }
 
     private SimulationEngine.SimulationOutcome evaluateSimulation(String path, HttpServletRequest request) {

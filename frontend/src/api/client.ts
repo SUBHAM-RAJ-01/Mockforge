@@ -12,6 +12,7 @@ import type {
   Project,
   RecordQueryParams,
   Relationship,
+  RequestLog,
   Resource,
   Scenario,
   SimulationRule,
@@ -168,6 +169,26 @@ export const scenariosApi = {
   },
   deleteRule: async (ruleId: string): Promise<void> => {
     await apiClient.delete(`/simulation-rules/${ruleId}`);
+  },
+};
+
+export const inspectorApi = {
+  listLogs: async (
+    projectId: string,
+    params: { limit?: number; method?: string; search?: string } = {},
+  ): Promise<RequestLog[]> => {
+    const sp = new URLSearchParams();
+    if (params.limit) sp.set('limit', String(params.limit));
+    if (params.method) sp.set('method', params.method);
+    if (params.search) sp.set('search', params.search);
+    const q = sp.toString();
+    const { data } = await apiClient.get<RequestLog[]>(
+      `/projects/${projectId}/logs${q ? `?${q}` : ''}`,
+    );
+    return data;
+  },
+  clearLogs: async (projectId: string): Promise<void> => {
+    await apiClient.delete(`/projects/${projectId}/logs`);
   },
 };
 
