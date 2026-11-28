@@ -1,0 +1,179 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { extractErrorMessage, projectsApi } from '@/api/client';
+import type { CreateProjectRequest, StorageMode } from '@/types/api';
+
+export function ProjectsPage() {
+  const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState('');
+  const [basePath, setBasePath] = useState('/api');
+  const [storageMode, setStorageMode] = useState<StorageMode>('PERSISTENT');
+  const [description, setDescription] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const { data: projects = [], isLoading, error } = useQuery({
+    queryKey: ['projects'],
+    queryFn: projectsApi.list,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: CreateProjectRequest) => projectsApi.create(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      setName('');
+      setBasePath('/api');
+      setStorageMode('PERSISTENT');
+      setDescription('');
+      setFormError(null);
+      setShowForm(false);
+    },
+    onError: (err) => setFormError(extractErrorMessage(err)),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => projectsApi.delete(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setFormError('Project name is required');
+      return;
+    }
+    setFormError(null);
+    createMutation.mutate({
+      name: name.trim(),
+      basePath: basePath.trim() || '/api',
+      storageMode,
+      description: description.trim() || undefined,
+    });
+  };
+
+  return (
+    <div className="page-container">
+      <div className="page-header">
+        <div>
+          <h2>Projects</h2>
+          <p className="muted">Create and manage your mock API workspaces.</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setShowForm((prev) => !prev)}
+        >
+          {showForm ? 'Cancel' : '+ New Project'}
+        </button>
+      </div>
+
+      {showForm && (
+        <form className="card form-card" onSubmit={handleSubmit}>
+          <h3>Create Project</h3>
+          {formError && <div className="alert alert-error">{formError}</div>}
+          <div className="form-grid">
+            <label className="field">
+              <span>Project Name</span>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. E-Commerce API"
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Base Path</span>
+              <input
+                type="text"
+                value={basePath}
+                onChange={(e) => setBasePath(e.target.value)}
+                placeholder="/api"
+              />
+            </label>
+            <label className="field">
+              <span>Storage Mode</span>
+              <select
+                value={storageMode}
+                onChange={(e) => setStorageMode(e.target.value as StorageMode)}
+              >
+                <option value="PERSISTENT">PERSISTENT (SQLite)</option>
+                <option value="EPHEMERAL">EPHEMERAL (In-Memory)</option>
+                <option value="HYBRID">HYBRID</option>
+              </select>
+            </label>
+            <label className="field field-full">
+              <span>Description</span>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional summary of this mock API"
+              />
+            </label>
+          </div>
+          <div className="form-actions">
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={createMutation.isPending}
+            >
+              {createMutation.isPending ? 'Creating...' : 'Create Project'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {isLoading && <div className="card">Loading projects...</div>}
+      {error && (
+        <div className="alert alert-error">
+          Failed to load projects: {extractErrorMessage(error)}
+        </div>
+      )}
+
+      {!isLoading && projects.length === 0 ? (
+        <div className="card empty-state">
+          <h3>No projects yet</h3>
+          <p className="muted">Create your first project to define resources and mock endpoints.</p>
+        </div>
+      ) : (
+        <div className="projects-grid">
+          {projects.map((project) => (
+            <div key={project.id} className="card project-card">
+              <div className="project-card-header">
+                <Link to={`/projects/${project.id}`} className="project-title">
+                  {project.name}
+                </Link>
+                <span className={`badge badge-${project.status.toLowerCase()}`}>
+                  {project.status}
+                </span>
+              </div>
+              {project.description && (
+                <p className="muted project-desc">{project.description}</p>
+              )}
+              <div className="project-meta">
+                <code>{project.basePath}</code>
+                <span className="meta-pill">{project.storageMode}</span>
+                <span className="meta-pill">v{project.configVersion}</span>
+              </div>
+              <div className="project-card-actions">
+                <Link to={`/projects/${project.id}`} className="btn btn-secondary btn-sm">
+                  Open Workspace
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => deleteMutation.mutate(project.id)}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

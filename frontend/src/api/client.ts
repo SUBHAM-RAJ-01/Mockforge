@@ -1,0 +1,151 @@
+import axios from 'axios';
+import type {
+  CreateProjectRequest,
+  CreateRelationshipRequest,
+  CreateResourceRequest,
+  MockRecord,
+  PaginatedRecords,
+  Project,
+  RecordQueryParams,
+  Relationship,
+  Resource,
+  UpdateProjectRequest,
+  UpdateResourceRequest,
+} from '@/types/api';
+
+export const apiClient = axios.create({
+  baseURL: '/_mockforge/v1',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+export function extractErrorMessage(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    const data = err.response?.data as
+      | { error?: string; message?: string; details?: string[] }
+      | undefined;
+    if (data?.details && data.details.length > 0) {
+      return `${data.error ?? 'Error'}: ${data.details.join('; ')}`;
+    }
+    if (data?.error) {
+      return data.error;
+    }
+    if (data?.message) {
+      return data.message;
+    }
+    return err.message;
+  }
+  if (err instanceof Error) {
+    return err.message;
+  }
+  return 'An unexpected error occurred';
+}
+
+export const projectsApi = {
+  list: async (): Promise<Project[]> => {
+    const { data } = await apiClient.get<Project[]>('/projects');
+    return data;
+  },
+  get: async (id: string): Promise<Project> => {
+    const { data } = await apiClient.get<Project>(`/projects/${id}`);
+    return data;
+  },
+  create: async (payload: CreateProjectRequest): Promise<Project> => {
+    const { data } = await apiClient.post<Project>('/projects', payload);
+    return data;
+  },
+  update: async (id: string, payload: UpdateProjectRequest): Promise<Project> => {
+    const { data } = await apiClient.put<Project>(`/projects/${id}`, payload);
+    return data;
+  },
+  delete: async (id: string): Promise<void> => {
+    await apiClient.delete(`/projects/${id}`);
+  },
+  publish: async (id: string): Promise<{ message: string; projectId: string }> => {
+    const { data } = await apiClient.post<{ message: string; projectId: string }>(
+      `/projects/${id}/publish`,
+    );
+    return data;
+  },
+};
+
+export const resourcesApi = {
+  listByProject: async (projectId: string): Promise<Resource[]> => {
+    const { data } = await apiClient.get<Resource[]>(`/projects/${projectId}/resources`);
+    return data;
+  },
+  create: async (projectId: string, payload: CreateResourceRequest): Promise<Resource> => {
+    const { data } = await apiClient.post<Resource>(`/projects/${projectId}/resources`, payload);
+    return data;
+  },
+  update: async (resourceId: string, payload: UpdateResourceRequest): Promise<Resource> => {
+    const { data } = await apiClient.put<Resource>(`/resources/${resourceId}`, payload);
+    return data;
+  },
+  delete: async (resourceId: string): Promise<void> => {
+    await apiClient.delete(`/resources/${resourceId}`);
+  },
+};
+
+export const relationshipsApi = {
+  listByProject: async (projectId: string): Promise<Relationship[]> => {
+    const { data } = await apiClient.get<Relationship[]>(`/projects/${projectId}/relationships`);
+    return data;
+  },
+  create: async (
+    projectId: string,
+    payload: CreateRelationshipRequest,
+  ): Promise<Relationship> => {
+    const { data } = await apiClient.post<Relationship>(
+      `/projects/${projectId}/relationships`,
+      payload,
+    );
+    return data;
+  },
+  delete: async (relationshipId: string): Promise<void> => {
+    await apiClient.delete(`/relationships/${relationshipId}`);
+  },
+};
+
+export const recordsApi = {
+  list: async (
+    resourceId: string,
+    params: RecordQueryParams = {},
+  ): Promise<PaginatedRecords> => {
+    const searchParams = new URLSearchParams();
+    if (params.page) searchParams.set('page', String(params.page));
+    if (params.limit) searchParams.set('limit', String(params.limit));
+    if (params.sortBy) searchParams.set('sortBy', params.sortBy);
+    if (params.order) searchParams.set('order', params.order);
+    if (params.filter) {
+      params.filter.forEach((f) => searchParams.append('filter', f));
+    }
+    const query = searchParams.toString();
+    const { data } = await apiClient.get<PaginatedRecords>(
+      `/resources/${resourceId}/records${query ? `?${query}` : ''}`,
+    );
+    return data;
+  },
+  create: async (
+    resourceId: string,
+    payload: Record<string, unknown>,
+  ): Promise<MockRecord> => {
+    const { data } = await apiClient.post<MockRecord>(`/resources/${resourceId}/records`, payload);
+    return data;
+  },
+  update: async (
+    resourceId: string,
+    recordId: string,
+    payload: Record<string, unknown>,
+  ): Promise<MockRecord> => {
+    const { data } = await apiClient.put<MockRecord>(
+      `/resources/${resourceId}/records/${recordId}`,
+      payload,
+    );
+    return data;
+  },
+  delete: async (resourceId: string, recordId: string): Promise<void> => {
+    await apiClient.delete(`/resources/${resourceId}/records/${recordId}`);
+  },
+};
