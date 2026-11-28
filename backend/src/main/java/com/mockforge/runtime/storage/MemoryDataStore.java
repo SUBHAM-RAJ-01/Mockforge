@@ -55,30 +55,7 @@ public class MemoryDataStore implements DataStore {
         }
 
         List<Map<String, Object>> records = new ArrayList<>(resourceData.values());
-
-        // Apply filters
-        if (options.getFilters() != null) {
-            for (QueryOptions.Filter filter : options.getFilters()) {
-                records = applyFilter(records, filter);
-            }
-        }
-
-        // Apply sorting
-        if (options.getSorts() != null && !options.getSorts().isEmpty()) {
-            records = applySort(records, options.getSorts());
-        }
-
-        // Apply pagination
-        int offset = options.getOffset();
-        int limit = options.getLimit();
-        int total = records.size();
-        
-        if (offset >= total) {
-            return Collections.emptyList();
-        }
-        
-        int end = Math.min(offset + limit, total);
-        return records.subList(offset, end).stream()
+        return RecordQueryHelper.applyQuery(records, options).stream()
                 .map(HashMap::new)
                 .collect(Collectors.toList());
     }
@@ -139,76 +116,5 @@ public class MemoryDataStore implements DataStore {
     public boolean exists(String resourceId, String recordId) {
         Map<String, Map<String, Object>> resourceData = storage.get(resourceId);
         return resourceData != null && resourceData.containsKey(recordId);
-    }
-
-    /**
-     * Apply a filter to a list of records.
-     */
-    private List<Map<String, Object>> applyFilter(List<Map<String, Object>> records, QueryOptions.Filter filter) {
-        return records.stream()
-                .filter(record -> matchesFilter(record, filter))
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Check if a record matches a filter.
-     */
-    private boolean matchesFilter(Map<String, Object> record, QueryOptions.Filter filter) {
-        Object fieldValue = record.get(filter.getField());
-        Object filterValue = filter.getValue();
-
-        if (fieldValue == null) {
-            return filter.getOperator() == QueryOptions.FilterOperator.NE;
-        }
-
-        switch (filter.getOperator()) {
-            case EQ:
-                return fieldValue.equals(filterValue);
-            case NE:
-                return !fieldValue.equals(filterValue);
-            case GT:
-                return compareValues(fieldValue, filterValue) > 0;
-            case GTE:
-                return compareValues(fieldValue, filterValue) >= 0;
-            case LT:
-                return compareValues(fieldValue, filterValue) < 0;
-            case LTE:
-                return compareValues(fieldValue, filterValue) <= 0;
-            case CONTAINS:
-                return fieldValue.toString().contains(filterValue.toString());
-            default:
-                return false;
-        }
-    }
-
-    /**
-     * Compare two values.
-     */
-    @SuppressWarnings("unchecked")
-    private int compareValues(Object a, Object b) {
-        if (a instanceof Comparable && b instanceof Comparable) {
-            return ((Comparable) a).compareTo(b);
-        }
-        return 0;
-    }
-
-    /**
-     * Apply sorting to records.
-     */
-    private List<Map<String, Object>> applySort(List<Map<String, Object>> records, List<QueryOptions.Sort> sorts) {
-        return records.stream()
-                .sorted((a, b) -> {
-                    for (QueryOptions.Sort sort : sorts) {
-                        Object aVal = a.get(sort.getField());
-                        Object bVal = b.get(sort.getField());
-                        
-                        int cmp = compareValues(aVal, bVal);
-                        if (cmp != 0) {
-                            return sort.getDirection() == QueryOptions.SortDirection.ASC ? cmp : -cmp;
-                        }
-                    }
-                    return 0;
-                })
-                .collect(Collectors.toList());
     }
 }

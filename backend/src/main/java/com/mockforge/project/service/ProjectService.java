@@ -6,6 +6,11 @@ import com.mockforge.project.domain.ProjectStatus;
 import com.mockforge.project.dto.CreateProjectRequest;
 import com.mockforge.project.dto.UpdateProjectRequest;
 import com.mockforge.project.repository.ProjectRepository;
+import com.mockforge.resource.domain.Resource;
+import com.mockforge.resource.repository.ResourceRepository;
+import com.mockforge.runtime.SnapshotRegistry;
+import com.mockforge.runtime.compiler.SnapshotCompiler;
+import com.mockforge.runtime.model.RuntimeSnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,6 +28,9 @@ import java.util.Optional;
 public class ProjectService {
 
     private final ProjectRepository projectRepository;
+    private final ResourceRepository resourceRepository;
+    private final SnapshotCompiler snapshotCompiler;
+    private final SnapshotRegistry snapshotRegistry;
 
     /**
      * Create a new project.
@@ -127,8 +135,40 @@ public class ProjectService {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Project not found: " + id));
 
+        // Remove snapshot from registry
+        snapshotRegistry.removeSnapshot(id);
+
         projectRepository.delete(project);
         log.info("Deleted project: id={}, slug={}", id, project.getSlug());
+    }
+
+    /**
+     * Publish a project - compile resources into runtime snapshot and activate it.
+     */
+    @Transactional
+    public void publishProject(String id) {
+        Project project = projectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + id));
+
+        // Load all resources for this project
+        List<Resource> resources = resourceRepository.findByProjectId(id);
+
+        if (resources.isEmpty()) {
+            throw new IllegalArgumentException("Cannot publish project without resources");
+        }
+
+        // Compile snapshot
+        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources);
+
+        // Register snapshot (atomic replacement)
+        snapshotRegistry.registerSnapshot(snapshot);
+
+        // Update project status
+        project.setStatus(ProjectStatus.RUNNING);
+        projectRepository.save(project);
+
+        log.info("Published project: id={}, version={}, resources={}", 
+                id, snapshot.getConfigVersion(), resources.size());
     }
 
     /**

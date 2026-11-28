@@ -49,6 +49,20 @@ public interface DataStore {
     long count(String resourceId);
 
     /**
+     * Count records for a resource matching optional filters.
+     */
+    default long count(String resourceId, List<QueryOptions.Filter> filters) {
+        if (filters == null || filters.isEmpty()) {
+            return count(resourceId);
+        }
+        return findAll(resourceId, QueryOptions.builder()
+                .page(1)
+                .limit(Integer.MAX_VALUE)
+                .filters(filters)
+                .build()).size();
+    }
+
+    /**
      * Check if a record exists.
      */
     boolean exists(String resourceId, String recordId);

@@ -3,7 +3,7 @@ spring:
     name: mockforge
 
   datasource:
-    url: jdbc:sqlite:${MOCKFORGE_HOME:./data}/mockforge.db
+    url: jdbc:sqlite:${MOCKFORGE_HOME:./data}/mockforge.db?date_class=TEXT
     driver-class-name: org.sqlite.JDBC
     
   jpa:

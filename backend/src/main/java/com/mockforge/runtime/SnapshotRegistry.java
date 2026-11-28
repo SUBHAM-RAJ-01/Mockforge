@@ -53,12 +53,26 @@ public class SnapshotRegistry {
     }
 
     /**
-     * Find a snapshot by matching the base path.
+     * Find a snapshot by matching the longest base path prefix.
      */
     public Optional<RuntimeSnapshot> findByBasePath(String path) {
         return snapshotsByProjectId.values().stream()
-                .filter(snapshot -> path.startsWith(snapshot.getBasePath() + "/"))
-                .findFirst();
+                .filter(snapshot -> {
+                    String base = normalizeBasePath(snapshot.getBasePath());
+                    return path.equals(base) || path.startsWith(base + "/");
+                })
+                .max(java.util.Comparator.comparingInt(s -> normalizeBasePath(s.getBasePath()).length()));
+    }
+
+    private String normalizeBasePath(String basePath) {
+        if (basePath == null || basePath.isEmpty()) {
+            return "";
+        }
+        String normalized = basePath.startsWith("/") ? basePath : "/" + basePath;
+        if (normalized.length() > 1 && normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized;
     }
 
     /**

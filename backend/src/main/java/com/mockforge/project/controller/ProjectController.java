@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -103,6 +104,24 @@ public class ProjectController {
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
+        }
+    }
+
+    /**
+     * Publish a project - compile and activate its runtime snapshot.
+     * POST /_mockforge/v1/projects/{id}/publish
+     */
+    @PostMapping("/{id}/publish")
+    public ResponseEntity<?> publishProject(@PathVariable String id) {
+        try {
+            projectService.publishProject(id);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Project published successfully",
+                    "projectId", id
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", e.getMessage()));
         }
     }
 }

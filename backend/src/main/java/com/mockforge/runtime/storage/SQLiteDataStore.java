@@ -71,19 +71,17 @@ public class SQLiteDataStore implements DataStore {
 
     @Override
     public List<Map<String, Object>> findAll(String resourceId, QueryOptions options) {
-        // For now, fetch all and filter in memory (can be optimized later)
-        String sql = "SELECT data_json FROM mock_records WHERE resource_id = ? " +
-                    "LIMIT ? OFFSET ?";
+        String sql = "SELECT data_json FROM mock_records WHERE resource_id = ?";
 
         List<String> jsonResults = jdbcTemplate.query(sql,
                 (rs, rowNum) -> rs.getString("data_json"),
-                resourceId, options.getLimit(), options.getOffset());
+                resourceId);
 
         List<Map<String, Object>> records = new ArrayList<>();
         for (String json : jsonResults) {
             try {
                 Map<String, Object> record = objectMapper.readValue(
-                        json, 
+                        json,
                         new TypeReference<Map<String, Object>>() {}
                 );
                 records.add(record);
@@ -92,7 +90,7 @@ public class SQLiteDataStore implements DataStore {
             }
         }
 
-        return records;
+        return RecordQueryHelper.applyQuery(records, options);
     }
 
     @Override
