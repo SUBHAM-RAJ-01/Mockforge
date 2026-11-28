@@ -4,6 +4,7 @@ import com.mockforge.project.domain.Project;
 import com.mockforge.project.repository.ProjectRepository;
 import com.mockforge.resource.domain.Resource;
 import com.mockforge.resource.repository.ResourceRepository;
+import com.mockforge.resource.service.MockDataGenerator;
 import com.mockforge.runtime.compiler.SnapshotCompiler;
 import com.mockforge.runtime.model.RuntimeSnapshot;
 import com.mockforge.runtime.query.QueryParser;
@@ -37,6 +38,7 @@ public class ResourceRecordController {
     private final QueryParser queryParser;
     private final RecordValidator recordValidator;
     private final SnapshotCompiler snapshotCompiler;
+    private final MockDataGenerator mockDataGenerator;
 
     private record Context(RuntimeSnapshot.ResourceRuntime resource, DataStore dataStore) {}
 
@@ -114,6 +116,70 @@ public class ResourceRecordController {
         return ctx.dataStore().update(resourceId, recordId, validation.sanitizedData())
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/generate")
+    public ResponseEntity<?> generateRecords(
+            @PathVariable String resourceId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Optional<Context> ctxOpt = loadContext(resourceId);
+        if (ctxOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        int count = 10;
+        Long seed = null;
+        if (body != null) {
+            if (body.get("count") instanceof Number n) {
+                count = Math.min(Math.max(1, n.intValue()), 500);
+            }
+            if (body.get("seed") instanceof Number s) {
+                seed = s.longValue();
+            }
+        }
+        Context ctx = ctxOpt.get();
+        List<Map<String, Object>> generated = mockDataGenerator.generate(ctx.resource(), count, seed);
+        List<Map<String, Object>> created = new java.util.ArrayList<>(generated.size());
+        for (Map<String, Object> row : generated) {
+            RecordValidator.ValidationResult validation =
+                    recordValidator.validateForWrite(ctx.resource(), row, ctx.dataStore(), null);
+            if (validation.valid()) {
+                created.add(ctx.dataStore().create(resourceId, validation.sanitizedData()));
+            }
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("created", created.size(), "records", created));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<?> bulkImport(
+            @PathVariable String resourceId,
+            @RequestBody List<Map<String, Object>> rows) {
+        Optional<Context> ctxOpt = loadContext(resourceId);
+        if (ctxOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Context ctx = ctxOpt.get();
+        List<Map<String, Object>> created = new java.util.ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            RecordValidator.ValidationResult validation =
+                    recordValidator.validateForWrite(ctx.resource(), row, ctx.dataStore(), null);
+            if (!validation.valid()) {
+                return validationError(validation);
+            }
+            created.add(ctx.dataStore().create(resourceId, validation.sanitizedData()));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(Map.of("created", created.size(), "records", created));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<?> clearAllRecords(@PathVariable String resourceId) {
+        Optional<Context> ctxOpt = loadContext(resourceId);
+        if (ctxOpt.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        int deleted = ctxOpt.get().dataStore().deleteAll(resourceId);
+        return ResponseEntity.ok(Map.of("deleted", deleted));
     }
 
     @DeleteMapping("/{recordId}")

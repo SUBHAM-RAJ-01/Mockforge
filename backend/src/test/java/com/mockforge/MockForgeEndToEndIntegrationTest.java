@@ -662,4 +662,87 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].path").value("/health-custom"));
     }
+
+    @Test
+    void dataGeneratorBulkImportClearAndAuthGuardWorkEndToEnd() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Secured API",
+                                  "basePath": "/secured",
+                                  "storageMode": "EPHEMERAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        MvcResult resResult = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Members",
+                                  "fields": [
+                                    {"name": "name", "type": "STRING", "required": true},
+                                    {"name": "email", "type": "EMAIL", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String resourceId = objectMapper.readTree(resResult.getResponse().getContentAsString()).get("id").asText();
+
+        // 1. Seeded data generator (5 records)
+        mockMvc.perform(post("/_mockforge/v1/resources/" + resourceId + "/records/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"count\": 5, \"seed\": 123}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(5));
+
+        // 2. Bulk import (2 records)
+        mockMvc.perform(post("/_mockforge/v1/resources/" + resourceId + "/records/bulk")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                [
+                                  {"name": "Ada", "email": "ada@example.com"},
+                                  {"name": "Linus", "email": "linus@example.com"}
+                                ]
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(2));
+
+        // 3. Clear all records (7 deleted)
+        mockMvc.perform(delete("/_mockforge/v1/resources/" + resourceId + "/records"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(7));
+
+        // 4. Enable Bearer Auth Guard
+        mockMvc.perform(put("/_mockforge/v1/projects/" + projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "authEnabled": true,
+                                  "authToken": "secret123"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.authEnabled").value(true));
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        // Missing token -> 401
+        mockMvc.perform(get("/secured/members"))
+                .andExpect(status().isUnauthorized());
+
+        // Wrong token -> 401
+        mockMvc.perform(get("/secured/members").header("Authorization", "Bearer wrong"))
+                .andExpect(status().isUnauthorized());
+
+        // Valid token -> 200
+        mockMvc.perform(get("/secured/members").header("Authorization", "Bearer secret123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
 }

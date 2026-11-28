@@ -117,7 +117,9 @@ public class SnapshotCompiler {
                 runtimeRelationships,
                 runtimeEndpoints,
                 runtimeScenarios,
-                activeScenarioName
+                activeScenarioName,
+                Boolean.TRUE.equals(project.getAuthEnabled()),
+                project.getAuthToken()
         );
 
         log.info("Compiled snapshot: version={}, resources={}, relationships={}, endpoints={}, scenarios={}, basePath={}",

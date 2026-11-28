@@ -20,4 +20,8 @@ public class UpdateProjectRequest {
     private StorageMode storageMode;
 
     private String description;
+
+    private Boolean authEnabled;
+
+    private String authToken;
 }

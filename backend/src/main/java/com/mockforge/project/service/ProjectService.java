@@ -132,6 +132,16 @@ public class ProjectService {
             changed = true;
         }
 
+        if (request.getAuthEnabled() != null && !request.getAuthEnabled().equals(project.getAuthEnabled())) {
+            project.setAuthEnabled(request.getAuthEnabled());
+            changed = true;
+        }
+
+        if (request.getAuthToken() != null && !request.getAuthToken().equals(project.getAuthToken())) {
+            project.setAuthToken(request.getAuthToken().isBlank() ? null : request.getAuthToken().trim());
+            changed = true;
+        }
+
         if (changed) {
             project.incrementConfigVersion();
             Project updated = projectRepository.save(project);

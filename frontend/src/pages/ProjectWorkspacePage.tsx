@@ -32,6 +32,8 @@ export function ProjectWorkspacePage() {
   const [editName, setEditName] = useState('');
   const [editBasePath, setEditBasePath] = useState('');
   const [editStorageMode, setEditStorageMode] = useState<StorageMode>('PERSISTENT');
+  const [editAuthEnabled, setEditAuthEnabled] = useState(false);
+  const [editAuthToken, setEditAuthToken] = useState('');
 
   const { data: project, isLoading: projectLoading } = useQuery({
     queryKey: ['project', projectId],
@@ -44,6 +46,8 @@ export function ProjectWorkspacePage() {
       setEditName(project.name);
       setEditBasePath(project.basePath);
       setEditStorageMode(project.storageMode);
+      setEditAuthEnabled(Boolean(project.authEnabled));
+      setEditAuthToken(project.authToken ?? '');
     }
   }, [project]);
 
@@ -77,6 +81,8 @@ export function ProjectWorkspacePage() {
         name: editName.trim(),
         basePath: editBasePath.trim() || '/api',
         storageMode: editStorageMode,
+        authEnabled: editAuthEnabled,
+        authToken: editAuthToken.trim(),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['project', projectId] });
@@ -165,6 +171,7 @@ export function ProjectWorkspacePage() {
             <CopyButton value={baseUrl} label="Copy Base URL" />
             <span className="meta-chip">{project.storageMode}</span>
             <span className="meta-chip">v{project.configVersion}</span>
+            {project.authEnabled && <span className="meta-chip">🔒 Bearer Auth</span>}
           </div>
         </div>
         <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
@@ -248,6 +255,24 @@ export function ProjectWorkspacePage() {
                 <option value="EPHEMERAL">EPHEMERAL</option>
                 <option value="HYBRID">HYBRID</option>
               </select>
+            </label>
+            <label className="field">
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="checkbox"
+                  checked={editAuthEnabled}
+                  onChange={(e) => setEditAuthEnabled(e.target.checked)}
+                  style={{ width: 'auto' }}
+                />
+                Require Bearer Token (401 Guard)
+              </span>
+              <input
+                type="text"
+                value={editAuthToken}
+                onChange={(e) => setEditAuthToken(e.target.value)}
+                placeholder="Optional exact token (leave blank for any Bearer token)"
+                disabled={!editAuthEnabled}
+              />
             </label>
           </div>
           <div className="form-actions">

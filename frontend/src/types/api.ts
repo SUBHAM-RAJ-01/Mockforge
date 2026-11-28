@@ -45,6 +45,8 @@ export interface Project {
   storageMode: StorageMode;
   status: ProjectStatus;
   description?: string | null;
+  authEnabled?: boolean;
+  authToken?: string | null;
   configVersion: number;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +64,8 @@ export interface UpdateProjectRequest {
   basePath?: string;
   storageMode?: StorageMode;
   description?: string;
+  authEnabled?: boolean;
+  authToken?: string;
 }
 
 export interface FieldDefinition {

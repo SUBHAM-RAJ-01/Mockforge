@@ -28,6 +28,8 @@ public class RuntimeSnapshot {
     private final List<CustomEndpointRuntime> customEndpoints;
     private final Map<String, ScenarioRuntime> scenarios;
     private volatile String activeScenarioName;
+    private final boolean authEnabled;
+    private final String authToken;
 
     public RuntimeSnapshot(
             String projectId,
@@ -38,7 +40,7 @@ public class RuntimeSnapshot {
             List<ResourceRuntime> resources,
             Map<String, ResourceRuntime> resourcesBySlug) {
         this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
-                Collections.emptyList(), Collections.emptyList(), Collections.emptyMap(), null);
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyMap(), null, false, null);
     }
 
     public RuntimeSnapshot(
@@ -51,7 +53,7 @@ public class RuntimeSnapshot {
             Map<String, ResourceRuntime> resourcesBySlug,
             List<RelationshipRuntime> relationships) {
         this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
-                relationships, Collections.emptyList(), Collections.emptyMap(), null);
+                relationships, Collections.emptyList(), Collections.emptyMap(), null, false, null);
     }
 
     public RuntimeSnapshot(
@@ -65,7 +67,7 @@ public class RuntimeSnapshot {
             List<RelationshipRuntime> relationships,
             List<CustomEndpointRuntime> customEndpoints) {
         this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
-                relationships, customEndpoints, Collections.emptyMap(), null);
+                relationships, customEndpoints, Collections.emptyMap(), null, false, null);
     }
 
     public RuntimeSnapshot(
@@ -80,6 +82,24 @@ public class RuntimeSnapshot {
             List<CustomEndpointRuntime> customEndpoints,
             Map<String, ScenarioRuntime> scenarios,
             String activeScenarioName) {
+        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
+                relationships, customEndpoints, scenarios, activeScenarioName, false, null);
+    }
+
+    public RuntimeSnapshot(
+            String projectId,
+            String projectName,
+            String basePath,
+            StorageMode storageMode,
+            Long configVersion,
+            List<ResourceRuntime> resources,
+            Map<String, ResourceRuntime> resourcesBySlug,
+            List<RelationshipRuntime> relationships,
+            List<CustomEndpointRuntime> customEndpoints,
+            Map<String, ScenarioRuntime> scenarios,
+            String activeScenarioName,
+            boolean authEnabled,
+            String authToken) {
         this.projectId = projectId;
         this.projectName = projectName;
         this.basePath = basePath;
@@ -91,6 +111,8 @@ public class RuntimeSnapshot {
         this.customEndpoints = customEndpoints != null ? customEndpoints : Collections.emptyList();
         this.scenarios = scenarios != null ? scenarios : Collections.emptyMap();
         this.activeScenarioName = activeScenarioName;
+        this.authEnabled = authEnabled;
+        this.authToken = authToken;
     }
 
     /**

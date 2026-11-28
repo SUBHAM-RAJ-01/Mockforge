@@ -81,6 +81,11 @@ public class DynamicCRUDController {
             HttpServletRequest request,
             MultiValueMap<String, String> params) {
 
+        ResponseEntity<?> authError = checkAuth(path, request);
+        if (authError != null) {
+            return authError;
+        }
+
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
             return simOutcome.shortCircuitResponse();
@@ -274,6 +279,11 @@ public class DynamicCRUDController {
             HttpServletRequest request,
             Map<String, Object> data) {
 
+        ResponseEntity<?> authError = checkAuth(path, request);
+        if (authError != null) {
+            return authError;
+        }
+
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
             return simOutcome.shortCircuitResponse();
@@ -327,6 +337,11 @@ public class DynamicCRUDController {
             String path,
             HttpServletRequest request,
             Map<String, Object> data) {
+
+        ResponseEntity<?> authError = checkAuth(path, request);
+        if (authError != null) {
+            return authError;
+        }
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -387,6 +402,11 @@ public class DynamicCRUDController {
             HttpServletRequest request,
             Map<String, Object> data) {
 
+        ResponseEntity<?> authError = checkAuth(path, request);
+        if (authError != null) {
+            return authError;
+        }
+
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
             return simOutcome.shortCircuitResponse();
@@ -440,6 +460,11 @@ public class DynamicCRUDController {
     }
 
     private ResponseEntity<?> executeDelete(String path, HttpServletRequest request) {
+
+        ResponseEntity<?> authError = checkAuth(path, request);
+        if (authError != null) {
+            return authError;
+        }
 
         SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
         if (simOutcome.shortCircuitResponse() != null) {
@@ -574,6 +599,33 @@ public class DynamicCRUDController {
             );
         });
         return response;
+    }
+
+    private ResponseEntity<?> checkAuth(String path, HttpServletRequest request) {
+        Optional<RuntimeSnapshot> snapshotOpt = snapshotRegistry.findByBasePath(path);
+        if (snapshotOpt.isEmpty()) {
+            return null;
+        }
+        RuntimeSnapshot snapshot = snapshotOpt.get();
+        if (!snapshot.isAuthEnabled()) {
+            return null;
+        }
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ") || authHeader.length() <= 7) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Unauthorized: missing or invalid Bearer token"));
+        }
+        String providedToken = authHeader.substring(7).trim();
+        if (providedToken.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Unauthorized: empty Bearer token"));
+        }
+        String expectedToken = snapshot.getAuthToken();
+        if (expectedToken != null && !expectedToken.isBlank() && !expectedToken.equals(providedToken)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("error", "Unauthorized: invalid Bearer token"));
+        }
+        return null;
     }
 
     private SimulationEngine.SimulationOutcome evaluateSimulation(String path, HttpServletRequest request) {

@@ -43,6 +43,12 @@ public class Project {
     @Column(length = 500)
     private String description;
 
+    @Column(name = "auth_enabled", nullable = false)
+    private Boolean authEnabled = false;
+
+    @Column(name = "auth_token")
+    private String authToken;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

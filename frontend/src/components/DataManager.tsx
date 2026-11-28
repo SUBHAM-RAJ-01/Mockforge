@@ -148,14 +148,30 @@ export function DataManager({
       if (!Array.isArray(items)) {
         throw new Error('JSON import must be an array of objects');
       }
-      for (const item of items) {
-        await recordsApi.create(activeResource.id, item);
-      }
+      return recordsApi.bulkImport(activeResource.id, items);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['records', activeResource?.id] });
       setShowImport(false);
-      onFeedback('success', 'Records imported');
+      onFeedback('success', `Imported ${res?.created ?? 0} record(s)`);
+    },
+    onError: (err) => onFeedback('error', extractErrorMessage(err)),
+  });
+
+  const generateMutation = useMutation({
+    mutationFn: (count: number) => recordsApi.generate(activeResource!.id, count),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['records', activeResource?.id] });
+      onFeedback('success', `Generated ${res.created} mock record(s)`);
+    },
+    onError: (err) => onFeedback('error', extractErrorMessage(err)),
+  });
+
+  const clearAllMutation = useMutation({
+    mutationFn: () => recordsApi.clearAll(activeResource!.id),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['records', activeResource?.id] });
+      onFeedback('success', `Cleared ${res.deleted} record(s)`);
     },
     onError: (err) => onFeedback('error', extractErrorMessage(err)),
   });
@@ -167,6 +183,24 @@ export function DataManager({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${activeResource?.slug ?? 'records'}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCsv = () => {
+    const data = recordsPage?.data ?? [];
+    if (data.length === 0 || !activeResource) return;
+    const cols = ['id', ...activeResource.fields.map((f) => f.name)];
+    const escape = (v: unknown) => {
+      const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const csv = [cols.join(','), ...data.map((row) => cols.map((c) => escape(row[c])).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeResource.slug}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -197,9 +231,20 @@ export function DataManager({
             </select>
           </label>
         </div>
-        <div className="inline-actions">
+        <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={generateMutation.isPending}
+            onClick={() => generateMutation.mutate(10)}
+          >
+            {generateMutation.isPending ? 'Generating...' : '✦ Generate 10'}
+          </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={handleExport}>
             Export JSON
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
+            Export CSV
           </button>
           <button
             type="button"
@@ -207,6 +252,14 @@ export function DataManager({
             onClick={() => setShowImport((prev) => !prev)}
           >
             Import JSON
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            disabled={clearAllMutation.isPending}
+            onClick={() => clearAllMutation.mutate()}
+          >
+            Clear All
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={openCreateEditor}>
             + Add Record

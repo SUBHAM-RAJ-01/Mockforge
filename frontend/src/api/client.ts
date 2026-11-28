@@ -282,4 +282,31 @@ export const recordsApi = {
   delete: async (resourceId: string, recordId: string): Promise<void> => {
     await apiClient.delete(`/resources/${resourceId}/records/${recordId}`);
   },
+  generate: async (
+    resourceId: string,
+    count: number,
+    seed?: number,
+  ): Promise<{ created: number; records: MockRecord[] }> => {
+    const { data } = await apiClient.post<{ created: number; records: MockRecord[] }>(
+      `/resources/${resourceId}/records/generate`,
+      { count, seed },
+    );
+    return data;
+  },
+  bulkImport: async (
+    resourceId: string,
+    rows: Record<string, unknown>[],
+  ): Promise<{ created: number; records: MockRecord[] }> => {
+    const { data } = await apiClient.post<{ created: number; records: MockRecord[] }>(
+      `/resources/${resourceId}/records/bulk`,
+      rows,
+    );
+    return data;
+  },
+  clearAll: async (resourceId: string): Promise<{ deleted: number }> => {
+    const { data } = await apiClient.delete<{ deleted: number }>(
+      `/resources/${resourceId}/records`,
+    );
+    return data;
+  },
 };
