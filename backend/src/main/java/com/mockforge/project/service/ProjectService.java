@@ -1,6 +1,8 @@
 package com.mockforge.project.service;
 
 import com.mockforge.common.IdGenerator;
+import com.mockforge.endpoint.domain.CustomEndpoint;
+import com.mockforge.endpoint.repository.CustomEndpointRepository;
 import com.mockforge.project.domain.Project;
 import com.mockforge.project.domain.ProjectStatus;
 import com.mockforge.project.dto.CreateProjectRequest;
@@ -32,6 +34,7 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final ResourceRepository resourceRepository;
     private final RelationshipRepository relationshipRepository;
+    private final CustomEndpointRepository customEndpointRepository;
     private final SnapshotCompiler snapshotCompiler;
     private final SnapshotRegistry snapshotRegistry;
 
@@ -172,17 +175,18 @@ public class ProjectService {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Project not found: " + id));
 
-        // Load all resources and relationships for this project
+        // Load all resources, relationships, and custom endpoints for this project
         List<Resource> resources = resourceRepository.findByProjectId(id);
+        List<CustomEndpoint> customEndpoints = customEndpointRepository.findByProjectId(id);
 
-        if (resources.isEmpty()) {
-            throw new IllegalArgumentException("Cannot publish project without resources");
+        if (resources.isEmpty() && customEndpoints.isEmpty()) {
+            throw new IllegalArgumentException("Cannot publish project without resources or custom endpoints");
         }
 
         List<Relationship> relationships = relationshipRepository.findByProjectId(id);
 
         // Compile snapshot
-        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships);
+        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships, customEndpoints);
 
         // Register snapshot (atomic replacement)
         snapshotRegistry.registerSnapshot(snapshot);

@@ -145,3 +145,43 @@ export interface RecordQueryParams {
   sortBy?: string;
   order?: 'asc' | 'desc';
 }
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface CustomEndpoint {
+  id: string;
+  projectId: string;
+  method: HttpMethod;
+  path: string;
+  handlerType: string;
+  statusCode: number;
+  headers: Record<string, string>;
+  responseBody: string;
+  delayMs: number;
+  enabled: boolean;
+  description?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCustomEndpointRequest {
+  method: HttpMethod;
+  path: string;
+  statusCode?: number;
+  headers?: Record<string, string>;
+  responseBody?: string;
+  delayMs?: number;
+  enabled?: boolean;
+  description?: string;
+}
+
+export interface UpdateCustomEndpointRequest {
+  method?: HttpMethod;
+  path?: string;
+  statusCode?: number;
+  headers?: Record<string, string>;
+  responseBody?: string;
+  delayMs?: number;
+  enabled?: boolean;
+  description?: string;
+}

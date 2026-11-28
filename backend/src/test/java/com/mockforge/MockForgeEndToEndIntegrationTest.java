@@ -341,4 +341,76 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
     }
+
+    @Test
+    void customEndpointsAndStopProjectWorkEndToEnd() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Custom API",
+                                  "basePath": "/custom",
+                                  "storageMode": "PERSISTENT"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        // Create POST /auth/login custom endpoint
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/endpoints")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "method": "POST",
+                                  "path": "/auth/login",
+                                  "statusCode": 200,
+                                  "headers": {"X-MockForge": "phase4"},
+                                  "responseBody": "{\\"token\\": \\"{{uuid}}\\", \\"email\\": \\"{{body.email}}\\"}"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.method").value("POST"))
+                .andExpect(jsonPath("$.path").value("/auth/login"));
+
+        // Create parameterized GET /orders/{id}/status custom endpoint returning 202
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/endpoints")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "method": "GET",
+                                  "path": "/orders/{id}/status",
+                                  "statusCode": 202,
+                                  "responseBody": "{\\"orderId\\": \\"{{params.id}}\\", \\"state\\": \\"PROCESSING\\"}"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // Publish project (even with 0 CRUD resources, custom endpoints are enough)
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        // Hit POST /custom/auth/login
+        mockMvc.perform(post("/custom/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"alice@example.com\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-MockForge", "phase4"))
+                .andExpect(jsonPath("$.email").value("alice@example.com"))
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        // Hit GET /custom/orders/ord_42/status
+        mockMvc.perform(get("/custom/orders/ord_42/status"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.orderId").value("ord_42"))
+                .andExpect(jsonPath("$.state").value("PROCESSING"));
+
+        // Stop project and verify live route returns 404
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/stop"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(projectId));
+
+        mockMvc.perform(get("/custom/orders/ord_42/status"))
+                .andExpect(status().isNotFound());
+    }
 }

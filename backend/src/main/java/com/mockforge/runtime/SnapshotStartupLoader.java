@@ -1,5 +1,7 @@
 package com.mockforge.runtime;
 
+import com.mockforge.endpoint.domain.CustomEndpoint;
+import com.mockforge.endpoint.repository.CustomEndpointRepository;
 import com.mockforge.project.domain.Project;
 import com.mockforge.project.domain.ProjectStatus;
 import com.mockforge.project.repository.ProjectRepository;
@@ -29,6 +31,7 @@ public class SnapshotStartupLoader {
     private final ProjectRepository projectRepository;
     private final ResourceRepository resourceRepository;
     private final RelationshipRepository relationshipRepository;
+    private final CustomEndpointRepository customEndpointRepository;
     private final SnapshotCompiler snapshotCompiler;
     private final SnapshotRegistry snapshotRegistry;
 
@@ -46,11 +49,12 @@ public class SnapshotStartupLoader {
         int loaded = 0;
         for (Project project : runningProjects) {
             List<Resource> resources = resourceRepository.findByProjectId(project.getId());
-            if (resources.isEmpty()) {
+            List<CustomEndpoint> customEndpoints = customEndpointRepository.findByProjectId(project.getId());
+            if (resources.isEmpty() && customEndpoints.isEmpty()) {
                 continue;
             }
             List<Relationship> relationships = relationshipRepository.findByProjectId(project.getId());
-            RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships);
+            RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships, customEndpoints);
             snapshotRegistry.registerSnapshot(snapshot);
             loaded++;
         }

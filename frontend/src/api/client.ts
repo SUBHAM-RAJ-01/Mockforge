@@ -1,14 +1,17 @@
 import axios from 'axios';
 import type {
+  CreateCustomEndpointRequest,
   CreateProjectRequest,
   CreateRelationshipRequest,
   CreateResourceRequest,
+  CustomEndpoint,
   MockRecord,
   PaginatedRecords,
   Project,
   RecordQueryParams,
   Relationship,
   Resource,
+  UpdateCustomEndpointRequest,
   UpdateProjectRequest,
   UpdateResourceRequest,
 } from '@/types/api';
@@ -102,6 +105,33 @@ export const monitoringApi = {
       '/_mockforge/health',
     );
     return data;
+  },
+};
+
+export const customEndpointsApi = {
+  listByProject: async (projectId: string): Promise<CustomEndpoint[]> => {
+    const { data } = await apiClient.get<CustomEndpoint[]>(`/projects/${projectId}/endpoints`);
+    return data;
+  },
+  create: async (
+    projectId: string,
+    payload: CreateCustomEndpointRequest,
+  ): Promise<CustomEndpoint> => {
+    const { data } = await apiClient.post<CustomEndpoint>(
+      `/projects/${projectId}/endpoints`,
+      payload,
+    );
+    return data;
+  },
+  update: async (
+    endpointId: string,
+    payload: UpdateCustomEndpointRequest,
+  ): Promise<CustomEndpoint> => {
+    const { data } = await apiClient.put<CustomEndpoint>(`/endpoints/${endpointId}`, payload);
+    return data;
+  },
+  delete: async (endpointId: string): Promise<void> => {
+    await apiClient.delete(`/endpoints/${endpointId}`);
   },
 };
 

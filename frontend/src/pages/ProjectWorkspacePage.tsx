@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi, resourcesApi } from '@/api/client';
 
 import { CopyButton } from '@/components/CopyButton';
+import { CustomEndpointsManager } from '@/components/CustomEndpointsManager';
 import { DataManager } from '@/components/DataManager';
 import { RelationshipsManager } from '@/components/RelationshipsManager';
 import { ResourceSchemaBuilder } from '@/components/ResourceSchemaBuilder';
@@ -242,6 +243,13 @@ export function ProjectWorkspacePage() {
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === 'endpoints' ? 'active' : ''}`}
+          onClick={() => setActiveTab('endpoints')}
+        >
+          Custom Endpoints
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === 'relationships' ? 'active' : ''}`}
           onClick={() => setActiveTab('relationships')}
         >
@@ -261,6 +269,15 @@ export function ProjectWorkspacePage() {
           projectId={project.id}
           basePath={project.basePath}
           resources={resources}
+          onFeedback={handleFeedback}
+        />
+      )}
+
+      {activeTab === 'endpoints' && (
+        <CustomEndpointsManager
+          projectId={project.id}
+          basePath={project.basePath}
+          projectStatus={project.status}
           onFeedback={handleFeedback}
         />
       )}

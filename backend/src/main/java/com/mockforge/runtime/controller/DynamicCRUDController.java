@@ -2,6 +2,7 @@ package com.mockforge.runtime.controller;
 
 import com.mockforge.relationship.domain.RelationType;
 import com.mockforge.runtime.SnapshotRegistry;
+import com.mockforge.runtime.handler.CustomResponseHandler;
 import com.mockforge.runtime.model.RuntimeSnapshot;
 import com.mockforge.runtime.query.QueryParser;
 import com.mockforge.runtime.storage.DataStore;
@@ -39,6 +40,7 @@ public class DynamicCRUDController {
     private final QueryParser queryParser;
     private final RecordValidator recordValidator;
     private final ResourceLoader resourceLoader;
+    private final CustomResponseHandler customResponseHandler;
 
     private record RouteTarget(
             RuntimeSnapshot snapshot,
@@ -65,6 +67,11 @@ public class DynamicCRUDController {
             if (staticResponse != null) {
                 return staticResponse;
             }
+        }
+
+        ResponseEntity<?> customResponse = tryCustomEndpoint("GET", path, request, null);
+        if (customResponse != null) {
+            return customResponse;
         }
 
         RouteResolution resolution = resolveRoute(path, true);
@@ -237,6 +244,11 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
+        ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
+        if (customResponse != null) {
+            return customResponse;
+        }
+
         RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
@@ -272,6 +284,11 @@ public class DynamicCRUDController {
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
+        if (customResponse != null) {
+            return customResponse;
         }
 
         RouteResolution resolution = resolveRoute(path, false);
@@ -316,6 +333,11 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
+        ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
+        if (customResponse != null) {
+            return customResponse;
+        }
+
         RouteResolution resolution = resolveRoute(path, false);
         if (resolution.errorResponse() != null) {
             return resolution.errorResponse();
@@ -353,6 +375,11 @@ public class DynamicCRUDController {
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        ResponseEntity<?> customResponse = tryCustomEndpoint("DELETE", path, request, null);
+        if (customResponse != null) {
+            return customResponse;
         }
 
         RouteResolution resolution = resolveRoute(path, false);
@@ -426,6 +453,25 @@ public class DynamicCRUDController {
             }
         }
         return null;
+    }
+
+    private ResponseEntity<?> tryCustomEndpoint(
+            String method,
+            String path,
+            HttpServletRequest request,
+            Map<String, Object> body) {
+        Optional<RuntimeSnapshot> snapshotOpt = snapshotRegistry.findByBasePath(path);
+        if (snapshotOpt.isEmpty()) {
+            return null;
+        }
+        RuntimeSnapshot snapshot = snapshotOpt.get();
+        String basePath = normalizeBasePath(snapshot.getBasePath());
+        String relativePath = path.substring(basePath.length());
+        if (relativePath.isEmpty()) {
+            relativePath = "/";
+        }
+        Optional<RuntimeSnapshot.CustomEndpointMatch> match = snapshot.matchCustomEndpoint(method, relativePath);
+        return match.map(m -> customResponseHandler.handle(m, request, body)).orElse(null);
     }
 
     private record RouteResolution(RouteTarget target, ResponseEntity<?> errorResponse) {}

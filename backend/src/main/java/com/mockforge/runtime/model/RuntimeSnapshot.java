@@ -5,8 +5,10 @@ import com.mockforge.relationship.domain.RelationType;
 import lombok.Data;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Immutable snapshot of a project's runtime configuration.
@@ -23,6 +25,7 @@ public class RuntimeSnapshot {
     private final List<ResourceRuntime> resources;
     private final Map<String, ResourceRuntime> resourcesBySlug;
     private final List<RelationshipRuntime> relationships;
+    private final List<CustomEndpointRuntime> customEndpoints;
 
     public RuntimeSnapshot(
             String projectId,
@@ -32,7 +35,8 @@ public class RuntimeSnapshot {
             Long configVersion,
             List<ResourceRuntime> resources,
             Map<String, ResourceRuntime> resourcesBySlug) {
-        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug, Collections.emptyList());
+        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
+                Collections.emptyList(), Collections.emptyList());
     }
 
     public RuntimeSnapshot(
@@ -44,6 +48,20 @@ public class RuntimeSnapshot {
             List<ResourceRuntime> resources,
             Map<String, ResourceRuntime> resourcesBySlug,
             List<RelationshipRuntime> relationships) {
+        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
+                relationships, Collections.emptyList());
+    }
+
+    public RuntimeSnapshot(
+            String projectId,
+            String projectName,
+            String basePath,
+            StorageMode storageMode,
+            Long configVersion,
+            List<ResourceRuntime> resources,
+            Map<String, ResourceRuntime> resourcesBySlug,
+            List<RelationshipRuntime> relationships,
+            List<CustomEndpointRuntime> customEndpoints) {
         this.projectId = projectId;
         this.projectName = projectName;
         this.basePath = basePath;
@@ -52,6 +70,53 @@ public class RuntimeSnapshot {
         this.resources = resources;
         this.resourcesBySlug = resourcesBySlug;
         this.relationships = relationships != null ? relationships : Collections.emptyList();
+        this.customEndpoints = customEndpoints != null ? customEndpoints : Collections.emptyList();
+    }
+
+    /**
+     * Match an enabled custom endpoint by HTTP method and relative path (after basePath).
+     * Exact matches are preferred over parameterized ({param}) matches.
+     */
+    public Optional<CustomEndpointMatch> matchCustomEndpoint(String method, String relativePath) {
+        if (customEndpoints == null || customEndpoints.isEmpty()) {
+            return Optional.empty();
+        }
+        String normRel = (relativePath == null || relativePath.isEmpty()) ? "/" : relativePath;
+        if (!normRel.startsWith("/")) {
+            normRel = "/" + normRel;
+        }
+        String[] reqSegments = normRel.equals("/") ? new String[0] : normRel.substring(1).split("/");
+
+        CustomEndpointMatch bestParamMatch = null;
+        for (CustomEndpointRuntime ep : customEndpoints) {
+            if (!ep.isEnabled() || !ep.getMethod().equalsIgnoreCase(method)) {
+                continue;
+            }
+            if (ep.getPath().equals(normRel)) {
+                return Optional.of(new CustomEndpointMatch(ep, Collections.emptyMap()));
+            }
+            if (bestParamMatch == null) {
+                String epPath = ep.getPath();
+                String[] epSegments = epPath.equals("/") ? new String[0] : epPath.substring(1).split("/");
+                if (epSegments.length == reqSegments.length) {
+                    Map<String, String> params = new LinkedHashMap<>();
+                    boolean matched = true;
+                    for (int i = 0; i < epSegments.length; i++) {
+                        String seg = epSegments[i];
+                        if (seg.startsWith("{") && seg.endsWith("}") && seg.length() > 2) {
+                            params.put(seg.substring(1, seg.length() - 1), reqSegments[i]);
+                        } else if (!seg.equals(reqSegments[i])) {
+                            matched = false;
+                            break;
+                        }
+                    }
+                    if (matched) {
+                        bestParamMatch = new CustomEndpointMatch(ep, params);
+                    }
+                }
+            }
+        }
+        return Optional.ofNullable(bestParamMatch);
     }
 
     /**
@@ -124,4 +189,18 @@ public class RuntimeSnapshot {
         private final String sourceField;
         private final String targetField;
     }
+
+    @Data
+    public static class CustomEndpointRuntime {
+        private final String id;
+        private final String method;
+        private final String path;
+        private final int statusCode;
+        private final Map<String, String> headers;
+        private final String responseBody;
+        private final int delayMs;
+        private final boolean enabled;
+    }
+
+    public record CustomEndpointMatch(CustomEndpointRuntime endpoint, Map<String, String> pathParams) {}
 }

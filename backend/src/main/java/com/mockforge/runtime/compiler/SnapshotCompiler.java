@@ -2,6 +2,8 @@ package com.mockforge.runtime.compiler;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mockforge.endpoint.domain.CustomEndpoint;
+import com.mockforge.endpoint.dto.EndpointConfig;
 import com.mockforge.project.domain.Project;
 import com.mockforge.relationship.domain.Relationship;
 import com.mockforge.resource.domain.Resource;
@@ -38,8 +40,19 @@ public class SnapshotCompiler {
      * Compile a project, its resources, and relationships into a runtime snapshot.
      */
     public RuntimeSnapshot compile(Project project, List<Resource> resources, List<Relationship> relationships) {
-        log.info("Compiling snapshot for project: id={}, resources={}, relationships={}",
-                project.getId(), resources.size(), relationships.size());
+        return compile(project, resources, relationships, Collections.emptyList());
+    }
+
+    /**
+     * Compile a project, its resources, relationships, and custom endpoints into a runtime snapshot.
+     */
+    public RuntimeSnapshot compile(
+            Project project,
+            List<Resource> resources,
+            List<Relationship> relationships,
+            List<CustomEndpoint> customEndpoints) {
+        log.info("Compiling snapshot for project: id={}, resources={}, relationships={}, endpoints={}",
+                project.getId(), resources.size(), relationships.size(), customEndpoints.size());
 
         List<RuntimeSnapshot.ResourceRuntime> runtimeResources = resources.stream()
                 .map(this::compileResource)
@@ -57,6 +70,11 @@ public class SnapshotCompiler {
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toList());
 
+        List<RuntimeSnapshot.CustomEndpointRuntime> runtimeEndpoints = customEndpoints.stream()
+                .filter(ep -> Boolean.TRUE.equals(ep.getEnabled()))
+                .map(this::compileEndpoint)
+                .collect(Collectors.toList());
+
         RuntimeSnapshot snapshot = new RuntimeSnapshot(
                 project.getId(),
                 project.getName(),
@@ -65,14 +83,36 @@ public class SnapshotCompiler {
                 project.getConfigVersion(),
                 runtimeResources,
                 resourcesBySlug,
-                runtimeRelationships
+                runtimeRelationships,
+                runtimeEndpoints
         );
 
-        log.info("Compiled snapshot: version={}, resources={}, relationships={}, basePath={}",
+        log.info("Compiled snapshot: version={}, resources={}, relationships={}, endpoints={}, basePath={}",
                 snapshot.getConfigVersion(), snapshot.getResources().size(),
-                snapshot.getRelationships().size(), snapshot.getBasePath());
+                snapshot.getRelationships().size(), snapshot.getCustomEndpoints().size(), snapshot.getBasePath());
 
         return snapshot;
+    }
+
+    private RuntimeSnapshot.CustomEndpointRuntime compileEndpoint(CustomEndpoint ep) {
+        EndpointConfig config = new EndpointConfig();
+        if (ep.getConfigJson() != null && !ep.getConfigJson().isBlank()) {
+            try {
+                config = objectMapper.readValue(ep.getConfigJson(), EndpointConfig.class);
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to parse endpoint config for {}: {}", ep.getId(), e.getMessage());
+            }
+        }
+        return new RuntimeSnapshot.CustomEndpointRuntime(
+                ep.getId(),
+                ep.getMethod(),
+                ep.getPath(),
+                config.getStatusCode(),
+                config.getHeaders(),
+                config.getResponseBody(),
+                config.getDelayMs(),
+                Boolean.TRUE.equals(ep.getEnabled())
+        );
     }
 
     private RuntimeSnapshot.RelationshipRuntime compileRelationship(
