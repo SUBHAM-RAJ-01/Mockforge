@@ -26,6 +26,8 @@ public class RuntimeSnapshot {
     private final Map<String, ResourceRuntime> resourcesBySlug;
     private final List<RelationshipRuntime> relationships;
     private final List<CustomEndpointRuntime> customEndpoints;
+    private final Map<String, ScenarioRuntime> scenarios;
+    private volatile String activeScenarioName;
 
     public RuntimeSnapshot(
             String projectId,
@@ -36,7 +38,7 @@ public class RuntimeSnapshot {
             List<ResourceRuntime> resources,
             Map<String, ResourceRuntime> resourcesBySlug) {
         this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
-                Collections.emptyList(), Collections.emptyList());
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyMap(), null);
     }
 
     public RuntimeSnapshot(
@@ -49,7 +51,7 @@ public class RuntimeSnapshot {
             Map<String, ResourceRuntime> resourcesBySlug,
             List<RelationshipRuntime> relationships) {
         this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
-                relationships, Collections.emptyList());
+                relationships, Collections.emptyList(), Collections.emptyMap(), null);
     }
 
     public RuntimeSnapshot(
@@ -62,6 +64,22 @@ public class RuntimeSnapshot {
             Map<String, ResourceRuntime> resourcesBySlug,
             List<RelationshipRuntime> relationships,
             List<CustomEndpointRuntime> customEndpoints) {
+        this(projectId, projectName, basePath, storageMode, configVersion, resources, resourcesBySlug,
+                relationships, customEndpoints, Collections.emptyMap(), null);
+    }
+
+    public RuntimeSnapshot(
+            String projectId,
+            String projectName,
+            String basePath,
+            StorageMode storageMode,
+            Long configVersion,
+            List<ResourceRuntime> resources,
+            Map<String, ResourceRuntime> resourcesBySlug,
+            List<RelationshipRuntime> relationships,
+            List<CustomEndpointRuntime> customEndpoints,
+            Map<String, ScenarioRuntime> scenarios,
+            String activeScenarioName) {
         this.projectId = projectId;
         this.projectName = projectName;
         this.basePath = basePath;
@@ -71,6 +89,8 @@ public class RuntimeSnapshot {
         this.resourcesBySlug = resourcesBySlug;
         this.relationships = relationships != null ? relationships : Collections.emptyList();
         this.customEndpoints = customEndpoints != null ? customEndpoints : Collections.emptyList();
+        this.scenarios = scenarios != null ? scenarios : Collections.emptyMap();
+        this.activeScenarioName = activeScenarioName;
     }
 
     /**
@@ -203,4 +223,29 @@ public class RuntimeSnapshot {
     }
 
     public record CustomEndpointMatch(CustomEndpointRuntime endpoint, Map<String, String> pathParams) {}
+
+    @Data
+    public static class ScenarioRuntime {
+        private final String id;
+        private final String name;
+        private final boolean isDefault;
+        private final List<SimulationRuleRuntime> rules;
+    }
+
+    @Data
+    public static class SimulationRuleRuntime {
+        private final String id;
+        private final int priority;
+        private final String method;
+        private final String pathPattern;
+        private final int delayMs;
+        private final int jitterMs;
+        private final double failureRate;
+        private final int failureStatus;
+        private final String failureBody;
+        private final boolean emptyCollection;
+        private final int rateLimitPerMinute;
+        private final Long seed;
+        private final boolean enabled;
+    }
 }

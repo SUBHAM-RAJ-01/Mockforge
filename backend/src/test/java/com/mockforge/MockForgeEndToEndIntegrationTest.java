@@ -413,4 +413,112 @@ class MockForgeEndToEndIntegrationTest {
         mockMvc.perform(get("/custom/orders/ord_42/status"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void scenariosAndSimulationEngineWorkEndToEnd() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Chaos API",
+                                  "basePath": "/chaos",
+                                  "storageMode": "EPHEMERAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Tasks",
+                                  "fields": [
+                                    {"name": "title", "type": "STRING", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        // Scenario 1: server-error (100% 503)
+        MvcResult errScRes = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/scenarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"server-error\", \"isDefault\": false}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String errScId = objectMapper.readTree(errScRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/scenarios/" + errScId + "/rules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"failureRate\": 1.0, \"failureStatus\": 503, \"seed\": 42}"))
+                .andExpect(status().isCreated());
+
+        // Scenario 2: empty-state
+        MvcResult emptyScRes = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/scenarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"empty-state\", \"isDefault\": false}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String emptyScId = objectMapper.readTree(emptyScRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/scenarios/" + emptyScId + "/rules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"method\": \"GET\", \"emptyCollection\": true}"))
+                .andExpect(status().isCreated());
+
+        // Scenario 3: rate-limited (2 req/min)
+        MvcResult rlScRes = mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/scenarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"rate-limited\", \"isDefault\": false}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String rlScId = objectMapper.readTree(rlScRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/scenarios/" + rlScId + "/rules")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rateLimitPerMinute\": 2}"))
+                .andExpect(status().isCreated());
+
+        // Publish and create a task
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/chaos/tasks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"Task 1\"}"))
+                .andExpect(status().isCreated());
+
+        // Normal GET returns 1 task
+        mockMvc.perform(get("/chaos/tasks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1));
+
+        // Header override: server-error -> 503
+        mockMvc.perform(get("/chaos/tasks").header("X-MockForge-Scenario", "server-error"))
+                .andExpect(status().isServiceUnavailable());
+
+        // Header override: empty-state -> 0 tasks
+        mockMvc.perform(get("/chaos/tasks").header("X-MockForge-Scenario", "empty-state"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0))
+                .andExpect(jsonPath("$.data", hasSize(0)));
+
+        // Header override: rate-limited -> 3rd call returns 429
+        mockMvc.perform(get("/chaos/tasks").header("X-MockForge-Scenario", "rate-limited"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/chaos/tasks").header("X-MockForge-Scenario", "rate-limited"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/chaos/tasks").header("X-MockForge-Scenario", "rate-limited"))
+                .andExpect(status().isTooManyRequests());
+
+        // Hot-switch active scenario to empty-state without re-publishing
+        mockMvc.perform(post("/_mockforge/v1/scenarios/" + emptyScId + "/activate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.default").value(true));
+
+        mockMvc.perform(get("/chaos/tasks"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(0));
+    }
 }

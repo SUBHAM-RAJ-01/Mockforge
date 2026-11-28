@@ -15,13 +15,20 @@ import com.mockforge.resource.repository.ResourceRepository;
 import com.mockforge.runtime.SnapshotRegistry;
 import com.mockforge.runtime.compiler.SnapshotCompiler;
 import com.mockforge.runtime.model.RuntimeSnapshot;
+import com.mockforge.simulation.domain.Scenario;
+import com.mockforge.simulation.domain.SimulationRule;
+import com.mockforge.simulation.repository.ScenarioRepository;
+import com.mockforge.simulation.repository.SimulationRuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Service for managing projects.
@@ -35,6 +42,8 @@ public class ProjectService {
     private final ResourceRepository resourceRepository;
     private final RelationshipRepository relationshipRepository;
     private final CustomEndpointRepository customEndpointRepository;
+    private final ScenarioRepository scenarioRepository;
+    private final SimulationRuleRepository simulationRuleRepository;
     private final SnapshotCompiler snapshotCompiler;
     private final SnapshotRegistry snapshotRegistry;
 
@@ -184,9 +193,17 @@ public class ProjectService {
         }
 
         List<Relationship> relationships = relationshipRepository.findByProjectId(id);
+        List<Scenario> scenarios = scenarioRepository.findByProjectId(id);
+        Map<String, List<SimulationRule>> rulesByScenario = scenarios.isEmpty()
+                ? Collections.emptyMap()
+                : simulationRuleRepository.findByScenarioIdInOrderByPriorityDesc(
+                        scenarios.stream().map(Scenario::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(SimulationRule::getScenarioId));
 
         // Compile snapshot
-        RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships, customEndpoints);
+        RuntimeSnapshot snapshot = snapshotCompiler.compile(
+                project, resources, relationships, customEndpoints, scenarios, rulesByScenario);
 
         // Register snapshot (atomic replacement)
         snapshotRegistry.registerSnapshot(snapshot);

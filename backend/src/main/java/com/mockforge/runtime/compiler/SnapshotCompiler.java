@@ -9,6 +9,9 @@ import com.mockforge.relationship.domain.Relationship;
 import com.mockforge.resource.domain.Resource;
 import com.mockforge.resource.domain.ResourceField;
 import com.mockforge.runtime.model.RuntimeSnapshot;
+import com.mockforge.simulation.domain.Scenario;
+import com.mockforge.simulation.domain.SimulationRule;
+import com.mockforge.simulation.dto.SimulationRuleConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -51,8 +54,21 @@ public class SnapshotCompiler {
             List<Resource> resources,
             List<Relationship> relationships,
             List<CustomEndpoint> customEndpoints) {
-        log.info("Compiling snapshot for project: id={}, resources={}, relationships={}, endpoints={}",
-                project.getId(), resources.size(), relationships.size(), customEndpoints.size());
+        return compile(project, resources, relationships, customEndpoints, Collections.emptyList(), Collections.emptyMap());
+    }
+
+    /**
+     * Compile a project with resources, relationships, custom endpoints, and simulation scenarios.
+     */
+    public RuntimeSnapshot compile(
+            Project project,
+            List<Resource> resources,
+            List<Relationship> relationships,
+            List<CustomEndpoint> customEndpoints,
+            List<Scenario> scenarios,
+            Map<String, List<SimulationRule>> rulesByScenarioId) {
+        log.info("Compiling snapshot for project: id={}, resources={}, relationships={}, endpoints={}, scenarios={}",
+                project.getId(), resources.size(), relationships.size(), customEndpoints.size(), scenarios.size());
 
         List<RuntimeSnapshot.ResourceRuntime> runtimeResources = resources.stream()
                 .map(this::compileResource)
@@ -75,6 +91,21 @@ public class SnapshotCompiler {
                 .map(this::compileEndpoint)
                 .collect(Collectors.toList());
 
+        Map<String, RuntimeSnapshot.ScenarioRuntime> runtimeScenarios = new HashMap<>();
+        String activeScenarioName = null;
+        for (Scenario sc : scenarios) {
+            List<SimulationRule> scRules = rulesByScenarioId.getOrDefault(sc.getId(), Collections.emptyList());
+            List<RuntimeSnapshot.SimulationRuleRuntime> compiledRules = scRules.stream()
+                    .map(this::compileSimulationRule)
+                    .collect(Collectors.toList());
+            boolean isDefault = Boolean.TRUE.equals(sc.getIsDefault());
+            if (isDefault) {
+                activeScenarioName = sc.getName();
+            }
+            runtimeScenarios.put(sc.getName(), new RuntimeSnapshot.ScenarioRuntime(
+                    sc.getId(), sc.getName(), isDefault, compiledRules));
+        }
+
         RuntimeSnapshot snapshot = new RuntimeSnapshot(
                 project.getId(),
                 project.getName(),
@@ -84,14 +115,43 @@ public class SnapshotCompiler {
                 runtimeResources,
                 resourcesBySlug,
                 runtimeRelationships,
-                runtimeEndpoints
+                runtimeEndpoints,
+                runtimeScenarios,
+                activeScenarioName
         );
 
-        log.info("Compiled snapshot: version={}, resources={}, relationships={}, endpoints={}, basePath={}",
+        log.info("Compiled snapshot: version={}, resources={}, relationships={}, endpoints={}, scenarios={}, basePath={}",
                 snapshot.getConfigVersion(), snapshot.getResources().size(),
-                snapshot.getRelationships().size(), snapshot.getCustomEndpoints().size(), snapshot.getBasePath());
+                snapshot.getRelationships().size(), snapshot.getCustomEndpoints().size(),
+                snapshot.getScenarios().size(), snapshot.getBasePath());
 
         return snapshot;
+    }
+
+    private RuntimeSnapshot.SimulationRuleRuntime compileSimulationRule(SimulationRule rule) {
+        SimulationRuleConfig cfg = new SimulationRuleConfig();
+        if (rule.getRuleJson() != null && !rule.getRuleJson().isBlank()) {
+            try {
+                cfg = objectMapper.readValue(rule.getRuleJson(), SimulationRuleConfig.class);
+            } catch (JsonProcessingException e) {
+                log.warn("Failed to parse simulation rule {}: {}", rule.getId(), e.getMessage());
+            }
+        }
+        return new RuntimeSnapshot.SimulationRuleRuntime(
+                rule.getId(),
+                rule.getPriority() != null ? rule.getPriority() : 0,
+                cfg.getMethod(),
+                cfg.getPathPattern(),
+                cfg.getDelayMs(),
+                cfg.getJitterMs(),
+                cfg.getFailureRate(),
+                cfg.getFailureStatus(),
+                cfg.getFailureBody(),
+                cfg.isEmptyCollection(),
+                cfg.getRateLimitPerMinute(),
+                cfg.getSeed(),
+                Boolean.TRUE.equals(rule.getEnabled())
+        );
     }
 
     private RuntimeSnapshot.CustomEndpointRuntime compileEndpoint(CustomEndpoint ep) {

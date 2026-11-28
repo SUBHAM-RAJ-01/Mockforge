@@ -11,6 +11,10 @@ import com.mockforge.resource.domain.Resource;
 import com.mockforge.resource.repository.ResourceRepository;
 import com.mockforge.runtime.compiler.SnapshotCompiler;
 import com.mockforge.runtime.model.RuntimeSnapshot;
+import com.mockforge.simulation.domain.Scenario;
+import com.mockforge.simulation.domain.SimulationRule;
+import com.mockforge.simulation.repository.ScenarioRepository;
+import com.mockforge.simulation.repository.SimulationRuleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -18,7 +22,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Rehydrates active runtime snapshots for RUNNING projects on application startup.
@@ -32,6 +39,8 @@ public class SnapshotStartupLoader {
     private final ResourceRepository resourceRepository;
     private final RelationshipRepository relationshipRepository;
     private final CustomEndpointRepository customEndpointRepository;
+    private final ScenarioRepository scenarioRepository;
+    private final SimulationRuleRepository simulationRuleRepository;
     private final SnapshotCompiler snapshotCompiler;
     private final SnapshotRegistry snapshotRegistry;
 
@@ -54,7 +63,15 @@ public class SnapshotStartupLoader {
                 continue;
             }
             List<Relationship> relationships = relationshipRepository.findByProjectId(project.getId());
-            RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships, customEndpoints);
+            List<Scenario> scenarios = scenarioRepository.findByProjectId(project.getId());
+            Map<String, List<SimulationRule>> rulesByScenario = scenarios.isEmpty()
+                    ? Collections.emptyMap()
+                    : simulationRuleRepository.findByScenarioIdInOrderByPriorityDesc(
+                            scenarios.stream().map(Scenario::getId).toList())
+                    .stream()
+                    .collect(Collectors.groupingBy(SimulationRule::getScenarioId));
+            RuntimeSnapshot snapshot = snapshotCompiler.compile(
+                    project, resources, relationships, customEndpoints, scenarios, rulesByScenario);
             snapshotRegistry.registerSnapshot(snapshot);
             loaded++;
         }

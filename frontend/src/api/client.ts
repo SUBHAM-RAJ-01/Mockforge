@@ -4,6 +4,8 @@ import type {
   CreateProjectRequest,
   CreateRelationshipRequest,
   CreateResourceRequest,
+  CreateScenarioRequest,
+  CreateSimulationRuleRequest,
   CustomEndpoint,
   MockRecord,
   PaginatedRecords,
@@ -11,6 +13,8 @@ import type {
   RecordQueryParams,
   Relationship,
   Resource,
+  Scenario,
+  SimulationRule,
   UpdateCustomEndpointRequest,
   UpdateProjectRequest,
   UpdateResourceRequest,
@@ -132,6 +136,38 @@ export const customEndpointsApi = {
   },
   delete: async (endpointId: string): Promise<void> => {
     await apiClient.delete(`/endpoints/${endpointId}`);
+  },
+};
+
+export const scenariosApi = {
+  listByProject: async (projectId: string): Promise<Scenario[]> => {
+    const { data } = await apiClient.get<Scenario[]>(`/projects/${projectId}/scenarios`);
+    return data;
+  },
+  create: async (projectId: string, payload: CreateScenarioRequest): Promise<Scenario> => {
+    const { data } = await apiClient.post<Scenario>(`/projects/${projectId}/scenarios`, payload);
+    return data;
+  },
+  activate: async (scenarioId: string): Promise<Scenario> => {
+    const { data } = await apiClient.post<Scenario>(`/scenarios/${scenarioId}/activate`);
+    return data;
+  },
+  delete: async (scenarioId: string): Promise<void> => {
+    await apiClient.delete(`/scenarios/${scenarioId}`);
+  },
+  addRule: async (
+    scenarioId: string,
+    payload: CreateSimulationRuleRequest,
+  ): Promise<SimulationRule> => {
+    const { data } = await apiClient.post<SimulationRule>(`/scenarios/${scenarioId}/rules`, payload);
+    return data;
+  },
+  toggleRule: async (ruleId: string): Promise<SimulationRule> => {
+    const { data } = await apiClient.patch<SimulationRule>(`/simulation-rules/${ruleId}/toggle`);
+    return data;
+  },
+  deleteRule: async (ruleId: string): Promise<void> => {
+    await apiClient.delete(`/simulation-rules/${ruleId}`);
   },
 };
 

@@ -8,6 +8,7 @@ import { CustomEndpointsManager } from '@/components/CustomEndpointsManager';
 import { DataManager } from '@/components/DataManager';
 import { RelationshipsManager } from '@/components/RelationshipsManager';
 import { ResourceSchemaBuilder } from '@/components/ResourceSchemaBuilder';
+import { ScenariosManager } from '@/components/ScenariosManager';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import type { StorageMode } from '@/types/api';
 
@@ -250,6 +251,13 @@ export function ProjectWorkspacePage() {
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === 'scenarios' ? 'active' : ''}`}
+          onClick={() => setActiveTab('scenarios')}
+        >
+          Scenarios
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === 'relationships' ? 'active' : ''}`}
           onClick={() => setActiveTab('relationships')}
         >
@@ -280,6 +288,10 @@ export function ProjectWorkspacePage() {
           projectStatus={project.status}
           onFeedback={handleFeedback}
         />
+      )}
+
+      {activeTab === 'scenarios' && (
+        <ScenariosManager projectId={project.id} onFeedback={handleFeedback} />
       )}
 
       {activeTab === 'relationships' && (

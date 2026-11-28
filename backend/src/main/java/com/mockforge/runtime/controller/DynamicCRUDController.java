@@ -5,6 +5,7 @@ import com.mockforge.runtime.SnapshotRegistry;
 import com.mockforge.runtime.handler.CustomResponseHandler;
 import com.mockforge.runtime.model.RuntimeSnapshot;
 import com.mockforge.runtime.query.QueryParser;
+import com.mockforge.runtime.simulation.SimulationEngine;
 import com.mockforge.runtime.storage.DataStore;
 import com.mockforge.runtime.storage.DataStoreFactory;
 import com.mockforge.runtime.storage.QueryOptions;
@@ -41,6 +42,7 @@ public class DynamicCRUDController {
     private final RecordValidator recordValidator;
     private final ResourceLoader resourceLoader;
     private final CustomResponseHandler customResponseHandler;
+    private final SimulationEngine simulationEngine;
 
     private record RouteTarget(
             RuntimeSnapshot snapshot,
@@ -69,6 +71,11 @@ public class DynamicCRUDController {
             }
         }
 
+        SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
+        if (simOutcome.shortCircuitResponse() != null) {
+            return simOutcome.shortCircuitResponse();
+        }
+
         ResponseEntity<?> customResponse = tryCustomEndpoint("GET", path, request, null);
         if (customResponse != null) {
             return customResponse;
@@ -85,6 +92,9 @@ public class DynamicCRUDController {
 
         // Nested relationship route: /{sourceSlug}/{id}/{targetSlug}
         if (target.nestedSlug() != null) {
+            if (simOutcome.emptyCollection()) {
+                return ResponseEntity.ok(buildPaginatedResponse(List.of(), queryOptions, 0));
+            }
             return handleNestedGet(target, dataStore, queryOptions);
         }
 
@@ -101,6 +111,9 @@ public class DynamicCRUDController {
         }
 
         // Collection route: /{slug}
+        if (simOutcome.emptyCollection()) {
+            return ResponseEntity.ok(buildPaginatedResponse(List.of(), queryOptions, 0));
+        }
         log.debug("GET collection: path={}", path);
         List<Map<String, Object>> records = dataStore.findAll(target.resource().getId(), queryOptions);
         expandRelationships(target.snapshot(), target.resource(), records, queryOptions.getExpand(), dataStore);
@@ -244,6 +257,11 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
+        SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
+        if (simOutcome.shortCircuitResponse() != null) {
+            return simOutcome.shortCircuitResponse();
+        }
+
         ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
         if (customResponse != null) {
             return customResponse;
@@ -284,6 +302,11 @@ public class DynamicCRUDController {
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
+        if (simOutcome.shortCircuitResponse() != null) {
+            return simOutcome.shortCircuitResponse();
         }
 
         ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
@@ -333,6 +356,11 @@ public class DynamicCRUDController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
+        SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
+        if (simOutcome.shortCircuitResponse() != null) {
+            return simOutcome.shortCircuitResponse();
+        }
+
         ResponseEntity<?> customResponse = tryCustomEndpoint(request.getMethod(), path, request, data);
         if (customResponse != null) {
             return customResponse;
@@ -375,6 +403,11 @@ public class DynamicCRUDController {
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        SimulationEngine.SimulationOutcome simOutcome = evaluateSimulation(path, request);
+        if (simOutcome.shortCircuitResponse() != null) {
+            return simOutcome.shortCircuitResponse();
         }
 
         ResponseEntity<?> customResponse = tryCustomEndpoint("DELETE", path, request, null);
@@ -453,6 +486,20 @@ public class DynamicCRUDController {
             }
         }
         return null;
+    }
+
+    private SimulationEngine.SimulationOutcome evaluateSimulation(String path, HttpServletRequest request) {
+        Optional<RuntimeSnapshot> snapshotOpt = snapshotRegistry.findByBasePath(path);
+        if (snapshotOpt.isEmpty()) {
+            return new SimulationEngine.SimulationOutcome(null, false);
+        }
+        RuntimeSnapshot snapshot = snapshotOpt.get();
+        String basePath = normalizeBasePath(snapshot.getBasePath());
+        String relativePath = path.substring(basePath.length());
+        if (relativePath.isEmpty()) {
+            relativePath = "/";
+        }
+        return simulationEngine.evaluate(snapshot, request, relativePath);
     }
 
     private ResponseEntity<?> tryCustomEndpoint(

@@ -185,3 +185,52 @@ export interface UpdateCustomEndpointRequest {
   enabled?: boolean;
   description?: string;
 }
+
+export interface SimulationRule {
+  id: string;
+  scenarioId: string;
+  endpointId?: string | null;
+  priority: number;
+  method: string;
+  pathPattern: string;
+  delayMs: number;
+  jitterMs: number;
+  failureRate: number;
+  failureStatus: number;
+  failureBody: string;
+  emptyCollection: boolean;
+  rateLimitPerMinute: number;
+  seed?: number | null;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface Scenario {
+  id: string;
+  projectId: string;
+  name: string;
+  isDefault: boolean;
+  rules: SimulationRule[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateScenarioRequest {
+  name: string;
+  isDefault?: boolean;
+}
+
+export interface CreateSimulationRuleRequest {
+  priority?: number;
+  method?: string;
+  pathPattern?: string;
+  delayMs?: number;
+  jitterMs?: number;
+  failureRate?: number;
+  failureStatus?: number;
+  failureBody?: string;
+  emptyCollection?: boolean;
+  rateLimitPerMinute?: number;
+  seed?: number;
+  enabled?: boolean;
+}
