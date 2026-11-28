@@ -25,11 +25,9 @@
 }
 
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  border: 1px solid var(--border-default);
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 
 .footer-brand {
@@ -39,28 +37,22 @@
 }
 
 .footer-logo {
-  height: 32px;
+  height: 30px;
   width: auto;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-default);
   object-fit: contain;
 }
 
 .page-icon {
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  border: 1px solid var(--border-default);
+  object-fit: contain;
   flex-shrink: 0;
 }
 
 .card-icon {
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  border: 1px solid var(--border-default);
+  object-fit: contain;
   flex-shrink: 0;
 }
 
@@ -68,8 +60,7 @@
   height: 76px;
   width: auto;
   margin-bottom: 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-default);
+  object-fit: contain;
 }
 
 .brand-name {
