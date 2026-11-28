@@ -68,6 +68,41 @@ export const projectsApi = {
     );
     return data;
   },
+  stop: async (id: string): Promise<{ message: string; projectId: string }> => {
+    const { data } = await apiClient.post<{ message: string; projectId: string }>(
+      `/projects/${id}/stop`,
+    );
+    return data;
+  },
+};
+
+export interface MonitorStats {
+  heapUsedBytes: number;
+  heapMaxBytes: number;
+  heapUsedMb: number;
+  heapMaxMb: number;
+  heapPercent: number;
+  uptimeMs: number;
+  totalProjects: number;
+  runningProjects: number;
+  totalResources: number;
+  totalRecords: number;
+  activeSnapshots: number;
+  javaVersion: string;
+  availableProcessors: number;
+}
+
+export const monitoringApi = {
+  getStats: async (): Promise<MonitorStats> => {
+    const { data } = await apiClient.get<MonitorStats>('/monitor/stats');
+    return data;
+  },
+  getHealth: async (): Promise<{ status: string; timestamp: string }> => {
+    const { data } = await axios.get<{ status: string; timestamp: string }>(
+      '/_mockforge/health',
+    );
+    return data;
+  },
 };
 
 export const resourcesApi = {

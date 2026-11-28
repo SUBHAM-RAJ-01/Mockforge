@@ -14,6 +14,9 @@
   --accent-primary: #c84b31;
   --accent-primary-hover: #a93b24;
   --accent-soft: #fdf1ee;
+  --accent-success: #15803d;
+  --accent-warn: #b45309;
+  --accent-danger: #b91c1c;
 
   --http-get: #0e7490;
   --http-get-bg: #ecfeff;

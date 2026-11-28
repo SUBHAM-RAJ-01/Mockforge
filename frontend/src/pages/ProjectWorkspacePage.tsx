@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi, resourcesApi } from '@/api/client';
+
 import { CopyButton } from '@/components/CopyButton';
 import { DataManager } from '@/components/DataManager';
 import { RelationshipsManager } from '@/components/RelationshipsManager';
@@ -51,6 +52,15 @@ export function ProjectWorkspacePage() {
 
   const publishMutation = useMutation({
     mutationFn: () => projectsApi.publish(projectId),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+      showToast({ type: 'success', text: res.message });
+    },
+    onError: (err) => showToast({ type: 'error', text: extractErrorMessage(err) }),
+  });
+
+  const stopMutation = useMutation({
+    mutationFn: () => projectsApi.stop(projectId),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['project', projectId] });
       showToast({ type: 'success', text: res.message });
@@ -131,13 +141,23 @@ export function ProjectWorkspacePage() {
           >
             {editingSettings ? 'Close Settings' : 'Edit Settings'}
           </button>
+          {project.status === 'RUNNING' && (
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={stopMutation.isPending}
+              onClick={() => stopMutation.mutate()}
+            >
+              {stopMutation.isPending ? 'Stopping...' : '⏹ Stop Project'}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
             disabled={publishMutation.isPending}
             onClick={() => publishMutation.mutate()}
           >
-            {publishMutation.isPending ? 'Publishing...' : 'Publish Snapshot'}
+            {publishMutation.isPending ? 'Publishing...' : '▶ Publish Snapshot'}
           </button>
         </div>
       </div>

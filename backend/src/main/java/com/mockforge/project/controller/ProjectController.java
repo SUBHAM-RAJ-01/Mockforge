@@ -124,4 +124,22 @@ public class ProjectController {
                     .body(Map.of("error", e.getMessage()));
         }
     }
+
+    /**
+     * Stop a running project - remove its snapshot and set status to STOPPED.
+     * POST /_mockforge/v1/projects/{id}/stop
+     */
+    @PostMapping("/{id}/stop")
+    public ResponseEntity<?> stopProject(@PathVariable String id) {
+        try {
+            projectService.stopProject(id);
+            return ResponseEntity.ok(Map.of(
+                    "message", "Project stopped successfully",
+                    "projectId", id
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
 }

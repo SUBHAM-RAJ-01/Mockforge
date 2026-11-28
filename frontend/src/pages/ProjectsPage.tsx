@@ -40,6 +40,11 @@ export function ProjectsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
   });
 
+  const stopMutation = useMutation({
+    mutationFn: (id: string) => projectsApi.stop(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  });
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -168,6 +173,16 @@ export function ProjectsPage() {
                   <Link to={`/projects/${project.id}`} className="btn btn-secondary btn-sm">
                     Open Workspace
                   </Link>
+                  {project.status === 'RUNNING' && (
+                    <button
+                      type="button"
+                      className="btn btn-warning btn-sm"
+                      disabled={stopMutation.isPending}
+                      onClick={() => stopMutation.mutate(project.id)}
+                    >
+                      ⏹ Stop
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-danger btn-sm"

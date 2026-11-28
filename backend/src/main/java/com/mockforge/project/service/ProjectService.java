@@ -146,6 +146,25 @@ public class ProjectService {
     }
 
     /**
+     * Stop a running project - remove snapshot and set status to STOPPED.
+     */
+    @Transactional
+    public void stopProject(String id) {
+        Project project = projectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + id));
+
+        if (project.getStatus() != ProjectStatus.RUNNING) {
+            throw new IllegalArgumentException("Project is not running: " + id);
+        }
+
+        snapshotRegistry.removeSnapshot(id);
+        project.setStatus(ProjectStatus.STOPPED);
+        projectRepository.save(project);
+
+        log.info("Stopped project: id={}", id);
+    }
+
+    /**
      * Publish a project - compile resources into runtime snapshot and activate it.
      */
     @Transactional
