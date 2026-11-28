@@ -122,6 +122,10 @@ public class DynamicCRUDController {
             }
             Map<String, Object> record = new HashMap<>(recordOpt.get());
             expandRelationships(target.snapshot(), target.resource(), List.of(record), queryOptions.getExpand(), dataStore);
+            Optional<Long> version = dataStore.getVersion(target.resource().getId(), target.recordId());
+            if (version.isPresent()) {
+                return ResponseEntity.ok().eTag("\"" + version.get() + "\"").body(record);
+            }
             return ResponseEntity.ok(record);
         }
 
@@ -371,6 +375,11 @@ public class DynamicCRUDController {
             return notFound("Record not found: " + target.recordId());
         }
 
+        ResponseEntity<?> conflict = checkIfMatchConflict(request, dataStore, target.resource().getId(), target.recordId());
+        if (conflict != null) {
+            return conflict;
+        }
+
         RecordValidator.ValidationResult validation =
                 recordValidator.validateForWrite(target.resource(), data, dataStore, target.recordId());
         if (!validation.valid()) {
@@ -433,6 +442,11 @@ public class DynamicCRUDController {
 
         if (!dataStore.exists(target.resource().getId(), target.recordId())) {
             return notFound("Record not found: " + target.recordId());
+        }
+
+        ResponseEntity<?> conflict = checkIfMatchConflict(request, dataStore, target.resource().getId(), target.recordId());
+        if (conflict != null) {
+            return conflict;
         }
 
         RecordValidator.ValidationResult validation =
@@ -599,6 +613,36 @@ public class DynamicCRUDController {
             );
         });
         return response;
+    }
+
+    private ResponseEntity<?> checkIfMatchConflict(
+            HttpServletRequest request,
+            DataStore dataStore,
+            String resourceId,
+            String recordId) {
+        String ifMatch = request.getHeader("If-Match");
+        if (ifMatch == null || ifMatch.isBlank()) {
+            return null;
+        }
+        String cleaned = ifMatch.replace("\"", "").trim();
+        Optional<Long> currentOpt = dataStore.getVersion(resourceId, recordId);
+        if (currentOpt.isPresent()) {
+            try {
+                long expected = Long.parseLong(cleaned);
+                if (expected != currentOpt.get()) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT)
+                            .body(Map.of(
+                                    "error", "Conflict: record version mismatch",
+                                    "expectedVersion", expected,
+                                    "currentVersion", currentOpt.get()
+                            ));
+                }
+            } catch (NumberFormatException ignored) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("error", "Conflict: invalid If-Match version header"));
+            }
+        }
+        return null;
     }
 
     private ResponseEntity<?> checkAuth(String path, HttpServletRequest request) {

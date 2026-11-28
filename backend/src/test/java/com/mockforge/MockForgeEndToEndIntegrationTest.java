@@ -745,4 +745,63 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(0));
     }
+
+    @Test
+    void optimisticLockingReturns409OnStaleVersion() throws Exception {
+        MvcResult projectRes = mockMvc.perform(post("/_mockforge/v1/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Locking API",
+                                  "basePath": "/locking",
+                                  "storageMode": "EPHEMERAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectRes.getResponse().getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/resources")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Docs",
+                                  "fields": [
+                                    {"name": "title", "type": "STRING", "required": true}
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/_mockforge/v1/projects/" + projectId + "/publish"))
+                .andExpect(status().isOk());
+
+        MvcResult created = mockMvc.perform(post("/locking/docs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"v1\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String docId = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+
+        // GET returns ETag "1"
+        mockMvc.perform(get("/locking/docs/" + docId))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", "\"1\""));
+
+        // PATCH with matching If-Match: "1" succeeds -> bumps version to 2
+        mockMvc.perform(patch("/locking/docs/" + docId)
+                        .header("If-Match", "\"1\"")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"v2\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("v2"));
+
+        // PATCH with stale If-Match: "1" returns 409 Conflict
+        mockMvc.perform(patch("/locking/docs/" + docId)
+                        .header("If-Match", "\"1\"")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"stale\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.currentVersion").value(2));
+    }
 }

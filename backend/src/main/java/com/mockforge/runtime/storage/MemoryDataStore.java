@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 public class MemoryDataStore implements DataStore {
 
     private final Map<String, Map<String, Map<String, Object>>> storage = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Long>> versions = new ConcurrentHashMap<>();
     private static final DateTimeFormatter ISO_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
 
     @Override
@@ -32,6 +33,8 @@ public class MemoryDataStore implements DataStore {
         record.put("updatedAt", LocalDateTime.now().format(ISO_FORMATTER));
         
         resourceData.put(id, record);
+        versions.computeIfAbsent(resourceId, k -> new ConcurrentHashMap<>())
+                .put(id, 1L);
         log.debug("Created record: resourceId={}, id={}", resourceId, id);
         return new HashMap<>(record);
     }
@@ -78,6 +81,8 @@ public class MemoryDataStore implements DataStore {
         updated.put("updatedAt", LocalDateTime.now().format(ISO_FORMATTER));
 
         resourceData.put(recordId, updated);
+        versions.computeIfAbsent(resourceId, k -> new ConcurrentHashMap<>())
+                .merge(recordId, 1L, Long::sum);
         log.debug("Updated record: resourceId={}, id={}", resourceId, recordId);
         return Optional.of(new HashMap<>(updated));
     }
@@ -116,5 +121,11 @@ public class MemoryDataStore implements DataStore {
     public boolean exists(String resourceId, String recordId) {
         Map<String, Map<String, Object>> resourceData = storage.get(resourceId);
         return resourceData != null && resourceData.containsKey(recordId);
+    }
+
+    @Override
+    public Optional<Long> getVersion(String resourceId, String recordId) {
+        Map<String, Long> resourceVersions = versions.get(resourceId);
+        return resourceVersions != null ? Optional.ofNullable(resourceVersions.get(recordId)) : Optional.empty();
     }
 }

@@ -66,4 +66,11 @@ public interface DataStore {
      * Check if a record exists.
      */
     boolean exists(String resourceId, String recordId);
+
+    /**
+     * Get the optimistic-locking version of a record, if tracked.
+     */
+    default Optional<Long> getVersion(String resourceId, String recordId) {
+        return Optional.empty();
+    }
 }

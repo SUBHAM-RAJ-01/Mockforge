@@ -157,4 +157,11 @@ public class SQLiteDataStore implements DataStore {
         Long count = jdbcTemplate.queryForObject(sql, Long.class, resourceId, recordId);
         return count != null && count > 0;
     }
+
+    @Override
+    public Optional<Long> getVersion(String resourceId, String recordId) {
+        String sql = "SELECT version FROM mock_records WHERE resource_id = ? AND id = ?";
+        List<Long> rows = jdbcTemplate.query(sql, (rs, rowNum) -> rs.getLong("version"), resourceId, recordId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
 }
