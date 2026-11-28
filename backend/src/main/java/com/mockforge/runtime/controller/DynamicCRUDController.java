@@ -11,7 +11,11 @@ import com.mockforge.runtime.validation.RecordValidator;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
@@ -34,6 +38,7 @@ public class DynamicCRUDController {
     private final DataStoreFactory dataStoreFactory;
     private final QueryParser queryParser;
     private final RecordValidator recordValidator;
+    private final ResourceLoader resourceLoader;
 
     private record RouteTarget(
             RuntimeSnapshot snapshot,
@@ -53,6 +58,13 @@ public class DynamicCRUDController {
         String path = request.getRequestURI();
         if (isReservedPath(path)) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+
+        if (snapshotRegistry.findByBasePath(path).isEmpty()) {
+            ResponseEntity<?> staticResponse = tryServeStaticOrSpa(path);
+            if (staticResponse != null) {
+                return staticResponse;
+            }
         }
 
         RouteResolution resolution = resolveRoute(path, true);
@@ -381,6 +393,39 @@ public class DynamicCRUDController {
 
     private boolean isReservedPath(String path) {
         return path.startsWith("/_mockforge");
+    }
+
+    private ResponseEntity<?> tryServeStaticOrSpa(String path) {
+        if (path == null || path.contains("..")) {
+            return null;
+        }
+        String cleanPath = path.equals("/") ? "/index.html" : path;
+        Resource staticFile = findStaticResource(cleanPath);
+        if (staticFile != null) {
+            MediaType mediaType = MediaTypeFactory.getMediaType(staticFile)
+                    .orElse(MediaType.APPLICATION_OCTET_STREAM);
+            return ResponseEntity.ok().contentType(mediaType).body(staticFile);
+        }
+
+        // SPA fallback for frontend routes like /projects/proj_123
+        if (!cleanPath.contains(".")) {
+            Resource indexHtml = findStaticResource("/index.html");
+            if (indexHtml != null) {
+                return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(indexHtml);
+            }
+        }
+        return null;
+    }
+
+    private Resource findStaticResource(String relativePath) {
+        String[] locations = {"file:./static", "classpath:/static"};
+        for (String base : locations) {
+            Resource res = resourceLoader.getResource(base + relativePath);
+            if (res.exists() && res.isReadable()) {
+                return res;
+            }
+        }
+        return null;
     }
 
     private record RouteResolution(RouteTarget target, ResponseEntity<?> errorResponse) {}

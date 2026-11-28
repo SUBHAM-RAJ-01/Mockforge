@@ -2,6 +2,10 @@ spring:
   application:
     name: mockforge
 
+  web:
+    resources:
+      static-locations: file:./static/,classpath:/static/
+
   datasource:
     url: jdbc:sqlite:${MOCKFORGE_HOME:./data}/mockforge.db?date_class=TEXT
     driver-class-name: org.sqlite.JDBC

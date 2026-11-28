@@ -2,6 +2,8 @@ package com.mockforge;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mockforge.runtime.SnapshotRegistry;
+import com.mockforge.runtime.SnapshotStartupLoader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +41,12 @@ class MockForgeEndToEndIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private SnapshotRegistry snapshotRegistry;
+
+    @Autowired
+    private SnapshotStartupLoader snapshotStartupLoader;
 
     @Test
     void persistentProjectEndToEndCrudValidationAndQuery() throws Exception {
@@ -316,5 +324,21 @@ class MockForgeEndToEndIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orders", hasSize(1)))
                 .andExpect(jsonPath("$.orders[0].userId").value(zaraId));
+
+        // Verify startup rehydration restores RUNNING project snapshots after clearing registry
+        snapshotRegistry.removeSnapshot(projectId);
+        mockMvc.perform(get("/shop/users")).andExpect(status().isNotFound());
+
+        snapshotStartupLoader.loadActiveSnapshots();
+        mockMvc.perform(get("/shop/users"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(3));
+
+        // Verify CORS preflight / Origin header works
+        mockMvc.perform(options("/_mockforge/v1/projects")
+                        .header("Origin", "http://localhost:3000")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
     }
 }

@@ -1,0 +1,60 @@
+package com.mockforge.runtime;
+
+import com.mockforge.project.domain.Project;
+import com.mockforge.project.domain.ProjectStatus;
+import com.mockforge.project.repository.ProjectRepository;
+import com.mockforge.relationship.domain.Relationship;
+import com.mockforge.relationship.repository.RelationshipRepository;
+import com.mockforge.resource.domain.Resource;
+import com.mockforge.resource.repository.ResourceRepository;
+import com.mockforge.runtime.compiler.SnapshotCompiler;
+import com.mockforge.runtime.model.RuntimeSnapshot;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * Rehydrates active runtime snapshots for RUNNING projects on application startup.
+ */
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class SnapshotStartupLoader {
+
+    private final ProjectRepository projectRepository;
+    private final ResourceRepository resourceRepository;
+    private final RelationshipRepository relationshipRepository;
+    private final SnapshotCompiler snapshotCompiler;
+    private final SnapshotRegistry snapshotRegistry;
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional(readOnly = true)
+    public void loadActiveSnapshots() {
+        List<Project> runningProjects = projectRepository.findAll().stream()
+                .filter(p -> p.getStatus() == ProjectStatus.RUNNING)
+                .toList();
+
+        if (runningProjects.isEmpty()) {
+            return;
+        }
+
+        int loaded = 0;
+        for (Project project : runningProjects) {
+            List<Resource> resources = resourceRepository.findByProjectId(project.getId());
+            if (resources.isEmpty()) {
+                continue;
+            }
+            List<Relationship> relationships = relationshipRepository.findByProjectId(project.getId());
+            RuntimeSnapshot snapshot = snapshotCompiler.compile(project, resources, relationships);
+            snapshotRegistry.registerSnapshot(snapshot);
+            loaded++;
+        }
+
+        log.info("Rehydrated {} active runtime snapshot(s) on startup", loaded);
+    }
+}

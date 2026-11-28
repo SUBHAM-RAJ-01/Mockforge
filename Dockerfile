@@ -27,6 +27,11 @@ RUN npm run build
 # Stage 3: Runtime
 FROM eclipse-temurin:21-jre-jammy
 
+# Install curl for container healthcheck
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends curl && \
+    rm -rf /var/lib/apt/lists/*
+
 # Create non-root user
 RUN useradd --system --uid 10001 --create-home mockforge
 
