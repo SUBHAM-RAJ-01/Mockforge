@@ -1,10 +1,15 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi, resourcesApi } from '@/api/client';
+import { CopyButton } from '@/components/CopyButton';
 import { DataManager } from '@/components/DataManager';
 import { RelationshipsManager } from '@/components/RelationshipsManager';
 import { ResourceSchemaBuilder } from '@/components/ResourceSchemaBuilder';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import type { StorageMode } from '@/types/api';
+
+const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 export function ProjectWorkspacePage() {
   const { projectId = '' } = useParams();
@@ -19,11 +24,24 @@ export function ProjectWorkspacePage() {
     clearToast,
   } = useWorkspaceStore();
 
+  const [editingSettings, setEditingSettings] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editBasePath, setEditBasePath] = useState('');
+  const [editStorageMode, setEditStorageMode] = useState<StorageMode>('PERSISTENT');
+
   const { data: project, isLoading: projectLoading } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectsApi.get(projectId),
     enabled: Boolean(projectId),
   });
+
+  useEffect(() => {
+    if (project) {
+      setEditName(project.name);
+      setEditBasePath(project.basePath);
+      setEditStorageMode(project.storageMode);
+    }
+  }, [project]);
 
   const { data: resources = [] } = useQuery({
     queryKey: ['resources', projectId],
@@ -40,56 +58,157 @@ export function ProjectWorkspacePage() {
     onError: (err) => showToast({ type: 'error', text: extractErrorMessage(err) }),
   });
 
+  const updateSettingsMutation = useMutation({
+    mutationFn: () =>
+      projectsApi.update(projectId, {
+        name: editName.trim(),
+        basePath: editBasePath.trim() || '/api',
+        storageMode: editStorageMode,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['project', projectId] });
+      setEditingSettings(false);
+      showToast({
+        type: 'success',
+        text: 'Project settings updated. Click Publish Snapshot to apply to live routes.',
+      });
+    },
+    onError: (err) => showToast({ type: 'error', text: extractErrorMessage(err) }),
+  });
+
   const handleFeedback = (type: 'success' | 'error', text: string) => {
     showToast({ type, text });
   };
 
   if (projectLoading) {
-    return <div className="page-container"><div className="card">Loading project...</div></div>;
+    return (
+      <div className="page-stack">
+        <div className="panel">Loading project...</div>
+      </div>
+    );
   }
 
   if (!project) {
     return (
-      <div className="page-container">
-        <div className="card">
+      <div className="page-stack">
+        <div className="panel">
           <h3>Project not found</h3>
-          <Link to="/" className="btn btn-secondary btn-sm">Back to Projects</Link>
+          <Link to="/" className="btn btn-secondary btn-sm">
+            Back to Projects
+          </Link>
         </div>
       </div>
     );
   }
 
+  const baseUrl = `${RUNTIME_ORIGIN}${project.basePath}`;
+
   return (
-    <div className="page-container">
-      <div className="workspace-header card">
+    <div className="page-stack">
+      <div className="panel workspace-banner">
         <div>
-          <Link to="/" className="muted back-link">← All Projects</Link>
+          <Link to="/" className="back-link">
+            ← All Projects
+          </Link>
           <div className="workspace-title-row">
             <h2>{project.name}</h2>
-            <span className={`badge badge-${project.status.toLowerCase()}`}>
+            <span className={`status-badge status-${project.status.toLowerCase()}`}>
               {project.status}
             </span>
           </div>
-          <div className="project-meta">
-            <code>{project.basePath}</code>
-            <span className="meta-pill">{project.storageMode}</span>
-            <span className="meta-pill">v{project.configVersion}</span>
+          <div className="meta-row">
+            <code>{baseUrl}</code>
+            <CopyButton value={baseUrl} label="Copy Base URL" />
+            <span className="meta-chip">{project.storageMode}</span>
+            <span className="meta-chip">v{project.configVersion}</span>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={publishMutation.isPending}
-          onClick={() => publishMutation.mutate()}
-        >
-          {publishMutation.isPending ? 'Publishing...' : 'Publish Snapshot'}
-        </button>
+        <div className="inline-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setEditingSettings((prev) => !prev)}
+          >
+            {editingSettings ? 'Close Settings' : 'Edit Settings'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={publishMutation.isPending}
+            onClick={() => publishMutation.mutate()}
+          >
+            {publishMutation.isPending ? 'Publishing...' : 'Publish Snapshot'}
+          </button>
+        </div>
       </div>
+
+      {editingSettings && (
+        <form
+          className="panel form-panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateSettingsMutation.mutate();
+          }}
+        >
+          <h4>Project Settings</h4>
+          <div className="form-grid">
+            <label className="field">
+              <span>Name</span>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Base Path (e.g. /api/v1)</span>
+              <input
+                type="text"
+                value={editBasePath}
+                onChange={(e) => setEditBasePath(e.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Storage Mode</span>
+              <select
+                value={editStorageMode}
+                onChange={(e) => setEditStorageMode(e.target.value as StorageMode)}
+              >
+                <option value="PERSISTENT">PERSISTENT</option>
+                <option value="EPHEMERAL">EPHEMERAL</option>
+                <option value="HYBRID">HYBRID</option>
+              </select>
+            </label>
+          </div>
+          <div className="form-actions">
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={updateSettingsMutation.isPending}
+            >
+              {updateSettingsMutation.isPending ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {project.status !== 'RUNNING' && (
+        <div className="panel-subtle">
+          <span className="muted">
+            Draft mode: click <strong>Publish Snapshot</strong> to activate live routes at{' '}
+            <code>{baseUrl}/&lt;resource&gt;</code>.
+          </span>
+        </div>
+      )}
 
       {toast && (
         <div className={`alert alert-${toast.type}`}>
           <span>{toast.text}</span>
-          <button type="button" className="alert-close" onClick={clearToast}>×</button>
+          <button type="button" className="alert-close" onClick={clearToast}>
+            ×
+          </button>
         </div>
       )}
 

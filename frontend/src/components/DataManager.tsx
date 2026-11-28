@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, recordsApi } from '@/api/client';
+import { CopyButton } from '@/components/CopyButton';
 import type { MockRecord, Resource } from '@/types/api';
 
 interface DataManagerProps {
@@ -172,7 +173,7 @@ export function DataManager({
 
   if (resources.length === 0 || !activeResource) {
     return (
-      <div className="card empty-state">
+      <div className="panel empty-state">
         <p className="muted">Create a resource in the Resources tab first to manage records.</p>
       </div>
     );
@@ -214,7 +215,7 @@ export function DataManager({
       </div>
 
       {showImport && (
-        <div className="card form-card">
+        <div className="panel form-panel">
           <h4>Import JSON Array</h4>
           <textarea
             className="json-editor"
@@ -236,8 +237,8 @@ export function DataManager({
       )}
 
       {showEditor && (
-        <div className="card form-card">
-          <div className="resource-card-header">
+        <div className="panel form-panel">
+          <div className="panel-header">
             <h4>{editingRecord ? `Edit ${editingRecord.id}` : `New ${activeResource.name}`}</h4>
             <div className="inline-actions">
               <button
@@ -305,7 +306,7 @@ export function DataManager({
         </div>
       )}
 
-      <div className="card filter-bar">
+      <div className="panel filter-bar">
         <input
           type="text"
           placeholder="Filter (e.g. age:gte:18)"
@@ -322,6 +323,19 @@ export function DataManager({
         >
           Apply Filter
         </button>
+        {appliedFilter && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setFilterInput('');
+              setAppliedFilter('');
+              setPage(1);
+            }}
+          >
+            Clear
+          </button>
+        )}
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           <option value="">Sort by...</option>
           {activeResource.fields.map((f) => (
@@ -336,7 +350,7 @@ export function DataManager({
         </select>
       </div>
 
-      <div className="card">
+      <div className="panel">
         {isLoading ? (
           <p>Loading records...</p>
         ) : !recordsPage || recordsPage.data.length === 0 ? (
@@ -357,7 +371,12 @@ export function DataManager({
                 <tbody>
                   {recordsPage.data.map((rec) => (
                     <tr key={rec.id}>
-                      <td><code>{rec.id}</code></td>
+                      <td>
+                        <div className="inline-actions">
+                          <code>{rec.id}</code>
+                          <CopyButton value={rec.id} label="Copy" />
+                        </div>
+                      </td>
                       {activeResource.fields.map((f) => {
                         const val = rec[f.name];
                         const display =

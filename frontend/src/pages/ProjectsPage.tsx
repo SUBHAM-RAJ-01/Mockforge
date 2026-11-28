@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi } from '@/api/client';
+import { CopyButton } from '@/components/CopyButton';
 import type { CreateProjectRequest, StorageMode } from '@/types/api';
+
+const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();
@@ -53,11 +56,11 @@ export function ProjectsPage() {
   };
 
   return (
-    <div className="page-container">
+    <div className="page-stack">
       <div className="page-header">
         <div>
           <h2>Projects</h2>
-          <p className="muted">Create and manage your mock API workspaces.</p>
+          <p className="muted">Local mock API workspaces, schemas, and active endpoints.</p>
         </div>
         <button
           type="button"
@@ -69,7 +72,7 @@ export function ProjectsPage() {
       </div>
 
       {showForm && (
-        <form className="card form-card" onSubmit={handleSubmit}>
+        <form className="panel form-panel" onSubmit={handleSubmit}>
           <h3>Create Project</h3>
           {formError && <div className="alert alert-error">{formError}</div>}
           <div className="form-grid">
@@ -84,7 +87,7 @@ export function ProjectsPage() {
               />
             </label>
             <label className="field">
-              <span>Base Path</span>
+              <span>Base Path (prefix only, e.g. /api/v1)</span>
               <input
                 type="text"
                 value={basePath}
@@ -125,7 +128,7 @@ export function ProjectsPage() {
         </form>
       )}
 
-      {isLoading && <div className="card">Loading projects...</div>}
+      {isLoading && <div className="panel">Loading projects...</div>}
       {error && (
         <div className="alert alert-error">
           Failed to load projects: {extractErrorMessage(error)}
@@ -133,45 +136,50 @@ export function ProjectsPage() {
       )}
 
       {!isLoading && projects.length === 0 ? (
-        <div className="card empty-state">
+        <div className="panel empty-state">
           <h3>No projects yet</h3>
-          <p className="muted">Create your first project to define resources and mock endpoints.</p>
+          <p className="muted">Create a project to define resources, relationships, and mock data.</p>
         </div>
       ) : (
         <div className="projects-grid">
-          {projects.map((project) => (
-            <div key={project.id} className="card project-card">
-              <div className="project-card-header">
-                <Link to={`/projects/${project.id}`} className="project-title">
-                  {project.name}
-                </Link>
-                <span className={`badge badge-${project.status.toLowerCase()}`}>
-                  {project.status}
-                </span>
+          {projects.map((project) => {
+            const fullBaseUrl = `${RUNTIME_ORIGIN}${project.basePath}`;
+            return (
+              <div key={project.id} className="panel project-card">
+                <div className="panel-header">
+                  <Link to={`/projects/${project.id}`} className="project-title">
+                    {project.name}
+                  </Link>
+                  <span className={`status-badge status-${project.status.toLowerCase()}`}>
+                    {project.status}
+                  </span>
+                </div>
+
+                {project.description && <p className="muted">{project.description}</p>}
+
+                <div className="meta-row">
+                  <code>{project.basePath}</code>
+                  <CopyButton value={fullBaseUrl} label="Copy URL" />
+                  <span className="meta-chip">{project.storageMode}</span>
+                  <span className="meta-chip">v{project.configVersion}</span>
+                </div>
+
+                <div className="panel-header">
+                  <Link to={`/projects/${project.id}`} className="btn btn-secondary btn-sm">
+                    Open Workspace
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => deleteMutation.mutate(project.id)}
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-              {project.description && (
-                <p className="muted project-desc">{project.description}</p>
-              )}
-              <div className="project-meta">
-                <code>{project.basePath}</code>
-                <span className="meta-pill">{project.storageMode}</span>
-                <span className="meta-pill">v{project.configVersion}</span>
-              </div>
-              <div className="project-card-actions">
-                <Link to={`/projects/${project.id}`} className="btn btn-secondary btn-sm">
-                  Open Workspace
-                </Link>
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  disabled={deleteMutation.isPending}
-                  onClick={() => deleteMutation.mutate(project.id)}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

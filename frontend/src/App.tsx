@@ -16,15 +16,16 @@ const queryClient = new QueryClient({
 export function AppRoutes() {
   return (
     <div className="app">
-      <header className="app-header">
-        <Link to="/" className="logo-container">
-          <img src="/logo.svg" alt="MockForge" className="logo" />
-          <h1>MockForge</h1>
+      <header className="topbar">
+        <Link to="/" className="brand-link">
+          <img src="/logo.svg" alt="MockForge" className="brand-mark" />
+          <span className="brand-name">MockForge</span>
+          <span className="brand-tag">workbench</span>
         </Link>
-        <nav className="header-nav">
+        <nav className="topbar-nav">
           <Link to="/">Projects</Link>
-          <a href="/_mockforge/health" target="_blank" rel="noopener noreferrer">
-            Health
+          <a href="http://localhost:8080/_mockforge/health" target="_blank" rel="noopener noreferrer">
+            Server Health
           </a>
         </nav>
       </header>
@@ -37,7 +38,8 @@ export function AppRoutes() {
       </main>
 
       <footer className="app-footer">
-        <p>MockForge v0.1.0-SNAPSHOT | Local-first API Mocking &amp; Simulation</p>
+        <span>MockForge v0.1.0-SNAPSHOT</span>
+        <span>Runtime target: http://localhost:8080</span>
       </footer>
     </div>
   );

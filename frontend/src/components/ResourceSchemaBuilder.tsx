@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, resourcesApi } from '@/api/client';
+import { CopyButton } from '@/components/CopyButton';
 import {
   FIELD_TYPES,
   type FieldDefinition,
   type FieldType,
   type Resource,
 } from '@/types/api';
+
+const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 interface EditableField {
   name: string;
@@ -51,6 +54,21 @@ function parseDefaultValue(raw: string, type: FieldType): unknown {
     }
   }
   return trimmed;
+}
+
+function buildSamplePayload(resource: Resource): string {
+  const sample: Record<string, unknown> = {};
+  for (const field of resource.fields) {
+    if (field.type === 'INTEGER') sample[field.name] = 1;
+    else if (field.type === 'NUMBER') sample[field.name] = 9.99;
+    else if (field.type === 'BOOLEAN') sample[field.name] = true;
+    else if (field.type === 'EMAIL') sample[field.name] = 'user@example.com';
+    else if (field.type === 'URL') sample[field.name] = 'https://example.com';
+    else if (field.type === 'DATE') sample[field.name] = '2026-11-28';
+    else if (field.type === 'ARRAY') sample[field.name] = ['item'];
+    else sample[field.name] = `sample_${field.name}`;
+  }
+  return JSON.stringify(sample);
 }
 
 export function ResourceSchemaBuilder({
@@ -156,7 +174,7 @@ export function ResourceSchemaBuilder({
       <div className="section-toolbar">
         <div>
           <h3>Resources &amp; Schemas</h3>
-          <p className="muted">Define resource models, field types, and validation rules.</p>
+          <p className="muted">Define resource models, field constraints, and copy generated endpoints.</p>
         </div>
         <button
           type="button"
@@ -177,7 +195,7 @@ export function ResourceSchemaBuilder({
       </div>
 
       {showForm && (
-        <form className="card form-card" onSubmit={handleSubmit}>
+        <form className="panel form-panel" onSubmit={handleSubmit}>
           <h4>{editingId ? 'Edit Resource' : 'New Resource'}</h4>
           <div className="form-grid">
             <label className="field">
@@ -278,63 +296,100 @@ export function ResourceSchemaBuilder({
       )}
 
       {resources.length === 0 ? (
-        <div className="card empty-state">
+        <div className="panel empty-state">
           <p className="muted">No resources defined yet. Add a resource to generate CRUD endpoints.</p>
         </div>
       ) : (
-        <div className="resource-list">
-          {resources.map((res) => (
-            <div key={res.id} className="card resource-card">
-              <div className="resource-card-header">
-                <div>
-                  <h4>{res.name}</h4>
-                  <code>
-                    {basePath}/{res.slug}
-                  </code>
-                  <span className="meta-pill">v{res.schemaVersion}</span>
+        <div className="section-stack">
+          {resources.map((res) => {
+            const collectionUrl = `${RUNTIME_ORIGIN}${basePath}/${res.slug}`;
+            const itemUrl = `${collectionUrl}/{id}`;
+            const postCurl = `curl -X POST "${collectionUrl}" -H "Content-Type: application/json" -d '${buildSamplePayload(res)}'`;
+            const routes = [
+              { method: 'GET', url: collectionUrl, curl: `curl "${collectionUrl}"` },
+              { method: 'POST', url: collectionUrl, curl: postCurl },
+              { method: 'GET', url: itemUrl, curl: null },
+              { method: 'PATCH', url: itemUrl, curl: null },
+              { method: 'DELETE', url: itemUrl, curl: null },
+            ];
+
+            return (
+              <div key={res.id} className="panel section-stack">
+                <div className="panel-header">
+                  <div className="meta-row">
+                    <h4>{res.name}</h4>
+                    <code>
+                      {basePath}/{res.slug}
+                    </code>
+                    <CopyButton value={collectionUrl} label="Copy Endpoint" />
+                    <span className="meta-chip">v{res.schemaVersion}</span>
+                  </div>
+                  <div className="inline-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => startEdit(res)}
+                    >
+                      Edit Schema
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => deleteMutation.mutate(res.id)}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-                <div className="inline-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => startEdit(res)}
-                  >
-                    Edit Schema
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate(res.id)}
-                  >
-                    Delete
-                  </button>
+
+                <div className="table-scroll">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>Type</th>
+                        <th>Required</th>
+                        <th>Unique</th>
+                        <th>Default</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {res.fields.map((f) => (
+                        <tr key={f.id}>
+                          <td>
+                            <code>{f.name}</code>
+                          </td>
+                          <td>{f.type}</td>
+                          <td>{f.required ? 'Yes' : 'No'}</td>
+                          <td>{f.unique ? 'Yes' : 'No'}</td>
+                          <td>{f.defaultValue ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="endpoints-drawer">
+                  <span className="muted">Generated Endpoints</span>
+                  {routes.map((route, idx) => (
+                    <div key={`${route.method}-${idx}`} className="endpoint-row">
+                      <div className="endpoint-left">
+                        <span className={`method-pill method-${route.method.toLowerCase()}`}>
+                          {route.method}
+                        </span>
+                        <span className="endpoint-url">{route.url}</span>
+                      </div>
+                      <div className="inline-actions">
+                        <CopyButton value={route.url} label="Copy URL" />
+                        {route.curl && <CopyButton value={route.curl} label="Copy cURL" />}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Field</th>
-                    <th>Type</th>
-                    <th>Required</th>
-                    <th>Unique</th>
-                    <th>Default</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {res.fields.map((f) => (
-                    <tr key={f.id}>
-                      <td><code>{f.name}</code></td>
-                      <td>{f.type}</td>
-                      <td>{f.required ? 'Yes' : 'No'}</td>
-                      <td>{f.unique ? 'Yes' : 'No'}</td>
-                      <td>{f.defaultValue ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

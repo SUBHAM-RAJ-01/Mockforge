@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, relationshipsApi } from '@/api/client';
+import { CopyButton } from '@/components/CopyButton';
 import { RELATION_TYPES, type RelationType, type Resource } from '@/types/api';
+
+const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 interface RelationshipsManagerProps {
   projectId: string;
@@ -41,7 +44,7 @@ export function RelationshipsManager({
       queryClient.invalidateQueries({ queryKey: ['relationships', projectId] });
       setSourceField('');
       setTargetField('');
-      onFeedback('success', 'Relationship added. Publish project to activate routes.');
+      onFeedback('success', 'Relationship added. Publish Snapshot to activate nested routes.');
     },
     onError: (err) => onFeedback('error', extractErrorMessage(err)),
   });
@@ -78,7 +81,7 @@ export function RelationshipsManager({
         </div>
       </div>
 
-      <form className="card form-card" onSubmit={handleCreate}>
+      <form className="panel form-panel" onSubmit={handleCreate}>
         <h4>Define Relationship</h4>
         <div className="form-grid">
           <label className="field">
@@ -155,13 +158,13 @@ export function RelationshipsManager({
       </form>
 
       {isLoading ? (
-        <div className="card">Loading relationships...</div>
+        <div className="panel">Loading relationships...</div>
       ) : relationships.length === 0 ? (
-        <div className="card empty-state">
+        <div className="panel empty-state">
           <p className="muted">No relationships defined for this project.</p>
         </div>
       ) : (
-        <div className="card">
+        <div className="panel table-scroll">
           <table className="data-table">
             <thead>
               <tr>
@@ -169,7 +172,7 @@ export function RelationshipsManager({
                 <th>Type</th>
                 <th>Target</th>
                 <th>Join Mapping</th>
-                <th>Example Route</th>
+                <th>Nested &amp; Expand Routes</th>
                 <th></th>
               </tr>
             </thead>
@@ -177,18 +180,24 @@ export function RelationshipsManager({
               {relationships.map((rel) => {
                 const src = resourceById.get(rel.sourceResourceId);
                 const tgt = resourceById.get(rel.targetResourceId);
+                const nestedUrl = `${RUNTIME_ORIGIN}${basePath}/${src?.slug ?? 'source'}/{id}/${tgt?.slug ?? 'target'}`;
+                const expandUrl = `${RUNTIME_ORIGIN}${basePath}/${src?.slug ?? 'source'}?expand=${tgt?.slug ?? 'target'}`;
+
                 return (
                   <tr key={rel.id}>
                     <td>{src?.name ?? rel.sourceResourceId}</td>
-                    <td><span className="meta-pill">{rel.relationType}</span></td>
+                    <td>
+                      <span className="meta-chip">{rel.relationType}</span>
+                    </td>
                     <td>{tgt?.name ?? rel.targetResourceId}</td>
                     <td>
                       <code>{rel.sourceField}</code> → <code>{rel.targetField}</code>
                     </td>
                     <td>
-                      <code>
-                        GET {basePath}/{src?.slug ?? 'source'}/&#123;id&#125;/{tgt?.slug ?? 'target'}
-                      </code>
+                      <div className="inline-actions">
+                        <CopyButton value={nestedUrl} label="Copy Nested URL" />
+                        <CopyButton value={expandUrl} label="Copy ?expand" />
+                      </div>
                     </td>
                     <td>
                       <button
