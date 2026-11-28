@@ -102,6 +102,7 @@ export function ProjectsPage() {
           <button
             type="button"
             className="btn btn-secondary"
+            title="Import a .mockforge.json bundle exported from any MockForge workspace"
             disabled={importMutation.isPending}
             onClick={() => fileInputRef.current?.click()}
           >

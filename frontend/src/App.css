@@ -721,3 +721,58 @@ textarea::placeholder {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Footer links & status ──────────────────────────────────────── */
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-secondary);
+}
+
+/* ── Guided Tour Modal ──────────────────────────────────────────── */
+.tour-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 24, 33, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 100;
+}
+
+.tour-modal {
+  width: 100%;
+  max-width: 500px;
+  box-shadow: 0 20px 45px rgba(20, 24, 33, 0.18);
+}
+
+.tour-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tour-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  background: var(--border-strong);
+  cursor: pointer;
+  padding: 0;
+}
+
+.tour-dot.active {
+  width: 22px;
+  background: var(--accent-primary);
+}
