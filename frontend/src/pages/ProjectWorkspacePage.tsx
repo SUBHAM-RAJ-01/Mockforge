@@ -124,6 +124,7 @@ export function ProjectWorkspacePage() {
             ← All Projects
           </Link>
           <div className="workspace-title-row">
+            <img src="/icon.png" alt="" className="page-icon" />
             <h2>{project.name}</h2>
             <span className={`status-badge status-${project.status.toLowerCase()}`}>
               {project.status}

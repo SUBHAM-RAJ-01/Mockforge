@@ -38,7 +38,10 @@ export function ServerPage() {
     <div className="page-stack">
       <div className="page-header">
         <div>
-          <h2>Server Monitor</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <img src="/icon.png" alt="MockForge" className="page-icon" />
+            <h2>Server Monitor</h2>
+          </div>
           <p className="muted">Live JVM &amp; runtime metrics — refreshes every 5 seconds.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

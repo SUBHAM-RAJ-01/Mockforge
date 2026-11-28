@@ -23,7 +23,7 @@ export function AppRoutes() {
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand-link">
-          <img src="/logo.svg" alt="MockForge" className="brand-mark" />
+          <img src="/icon.png" alt="MockForge" className="brand-mark" />
           <span className="brand-name">MockForge</span>
           <span className="brand-tag">workbench</span>
         </Link>
@@ -42,7 +42,10 @@ export function AppRoutes() {
       </main>
 
       <footer className="app-footer">
-        <span>MockForge v0.1.0-SNAPSHOT</span>
+        <div className="footer-brand">
+          <img src="/logo.png" alt="MockForge" className="footer-logo" />
+          <span>v0.1.0-SNAPSHOT</span>
+        </div>
         <span>Runtime target: http://localhost:8080</span>
       </footer>
     </div>

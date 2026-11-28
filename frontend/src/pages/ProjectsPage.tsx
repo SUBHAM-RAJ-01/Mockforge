@@ -142,6 +142,7 @@ export function ProjectsPage() {
 
       {!isLoading && projects.length === 0 ? (
         <div className="panel empty-state">
+          <img src="/logo.png" alt="MockForge" className="empty-logo" />
           <h3>No projects yet</h3>
           <p className="muted">Create a project to define resources, relationships, and mock data.</p>
         </div>
@@ -152,8 +153,9 @@ export function ProjectsPage() {
             return (
               <div key={project.id} className="panel project-card">
                 <div className="panel-header">
-                  <Link to={`/projects/${project.id}`} className="project-title">
-                    {project.name}
+                  <Link to={`/projects/${project.id}`} className="project-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <img src="/icon.png" alt="" className="card-icon" />
+                    <span>{project.name}</span>
                   </Link>
                   <span className={`status-badge status-${project.status.toLowerCase()}`}>
                     {project.status}
