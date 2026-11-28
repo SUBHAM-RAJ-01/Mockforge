@@ -202,7 +202,13 @@ export function ResourceSchemaBuilder({
 
           <div className="fields-editor">
             <div className="fields-editor-header">
-              <span>Fields</span>
+              <span>
+                Fields{' '}
+                <small className="muted">
+                  (start with a letter, alphanumeric/underscore only; <code>id</code>,{' '}
+                  <code>createdAt</code>, <code>updatedAt</code> are auto-generated)
+                </small>
+              </span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"

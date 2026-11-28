@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -30,7 +31,7 @@ public class ResourceController {
      * POST /_mockforge/v1/projects/{projectId}/resources
      */
     @PostMapping
-    public ResponseEntity<ResourceResponse> createResource(
+    public ResponseEntity<?> createResource(
             @PathVariable String projectId,
             @Valid @RequestBody CreateResourceRequest request) {
         try {
@@ -38,7 +39,7 @@ public class ResourceController {
             return ResponseEntity.status(HttpStatus.CREATED)
                     .body(ResourceResponse.from(resource));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
