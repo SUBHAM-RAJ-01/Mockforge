@@ -543,7 +543,7 @@ public class DynamicCRUDController {
         }
 
         // SPA fallback for known frontend routes only (so stopped mock API routes still return 404)
-        boolean isSpaRoute = path.equals("/") || path.equals("/server")
+        boolean isSpaRoute = path.equals("/") || path.equals("/server") || path.equals("/know-more")
                 || path.equals("/projects") || path.startsWith("/projects/");
         if (isSpaRoute) {
             Resource indexHtml = findStaticResource("/index.html");

@@ -4,6 +4,7 @@ import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-do
 import { monitoringApi } from '@/api/client';
 import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { GuidedTour } from '@/components/GuidedTour';
+import { KnowMorePage } from '@/pages/KnowMorePage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
 import { ServerPage } from '@/pages/ServerPage';
@@ -23,6 +24,7 @@ const queryClient = new QueryClient({
 export function AppRoutes() {
   const location = useLocation();
   const isServer = location.pathname === '/server';
+  const isKnowMore = location.pathname === '/know-more';
   const isHome = location.pathname === '/';
 
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
@@ -60,6 +62,7 @@ export function AppRoutes() {
         <nav className="topbar-nav">
           <Link to="/" className={isHome ? 'nav-active' : ''}>Projects</Link>
           <Link to="/server" className={isServer ? 'nav-active' : ''}>Server</Link>
+          <Link to="/know-more" className={isKnowMore ? 'nav-active' : ''}>Know More</Link>
         </nav>
       </header>
 
@@ -68,6 +71,7 @@ export function AppRoutes() {
           <Route path="/" element={<ProjectsPage />} />
           <Route path="/projects/:projectId" element={<ProjectWorkspacePage />} />
           <Route path="/server" element={<ServerPage />} />
+          <Route path="/know-more" element={<KnowMorePage />} />
         </Routes>
       </main>
 
@@ -85,6 +89,7 @@ export function AppRoutes() {
           </Link>
           <Link to="/">Projects</Link>
           <Link to="/server">Monitor</Link>
+          <Link to="/know-more">Know More</Link>
           <a href={`${RUNTIME_ORIGIN}/_mockend/health`} target="_blank" rel="noopener noreferrer">
             Health JSON
           </a>
