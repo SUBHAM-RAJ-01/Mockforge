@@ -9,7 +9,7 @@ import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
 import { ServerPage } from '@/pages/ServerPage';
 import './App.css';
 
-const TOUR_STORAGE_KEY = 'mockforge.tour.dismissed';
+const TOUR_STORAGE_KEY = 'mockend.tour.dismissed';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -53,8 +53,8 @@ export function AppRoutes() {
     <div className="app">
       <header className="topbar">
         <Link to="/" className="brand-link">
-          <img src="/icon.png" alt="MockForge" className="brand-mark" />
-          <span className="brand-name">MockForge</span>
+          <img src="/icon.png" alt="MockEnd" className="brand-mark" />
+          <span className="brand-name">MockEnd</span>
           <span className="brand-tag">workbench</span>
         </Link>
         <nav className="topbar-nav">
@@ -73,7 +73,8 @@ export function AppRoutes() {
 
       <footer className="app-footer">
         <div className="footer-brand">
-          <img src="/logo.png" alt="MockForge" className="footer-logo" />
+          <img src="/icon.png" alt="MockEnd" className="footer-logo" />
+          <span className="brand-name" style={{ fontSize: '0.95rem' }}>MockEnd</span>
           <span className="muted">v1.0.0</span>
         </div>
 
@@ -84,7 +85,7 @@ export function AppRoutes() {
           </Link>
           <Link to="/">Projects</Link>
           <Link to="/server">Monitor</Link>
-          <a href={`${RUNTIME_ORIGIN}/_mockforge/health`} target="_blank" rel="noopener noreferrer">
+          <a href={`${RUNTIME_ORIGIN}/_mockend/health`} target="_blank" rel="noopener noreferrer">
             Health JSON
           </a>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTourOpen(true)}>

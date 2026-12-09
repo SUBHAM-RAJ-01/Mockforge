@@ -14,7 +14,7 @@ function buildCurl(log: RequestLog): string {
   const url = `${RUNTIME_ORIGIN}${log.path}${log.query ? `?${log.query}` : ''}`;
   const parts = [`curl -X ${log.method} "${url}"`];
   if (log.scenario) {
-    parts.push(`-H "X-MockForge-Scenario: ${log.scenario}"`);
+    parts.push(`-H "X-MockEnd-Scenario: ${log.scenario}"`);
   }
   if (log.requestBody) {
     parts.push(`-H "Content-Type: application/json"`);
@@ -67,7 +67,7 @@ export function RequestInspector({ projectId, onFeedback }: Props) {
       const url = `${RUNTIME_ORIGIN}${log.path}${log.query ? `?${log.query}` : ''}`;
       const headers: Record<string, string> = {};
       if (log.scenario) {
-        headers['X-MockForge-Scenario'] = log.scenario;
+        headers['X-MockEnd-Scenario'] = log.scenario;
       }
       if (log.requestBody) {
         headers['Content-Type'] = 'application/json';

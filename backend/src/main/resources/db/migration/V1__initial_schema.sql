@@ -1,4 +1,4 @@
--- MockForge Initial Database Schema
+-- MockEnd Initial Database Schema
 -- Version: 1.0
 -- Phase: 0 - Foundation
 

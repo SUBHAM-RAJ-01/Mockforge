@@ -1,4 +1,4 @@
-# MockForge
+# MockEnd
 
 **Local-first API Mocking & Backend Simulation Platform**
 
@@ -12,7 +12,7 @@
 
 Design resources. Generate APIs. Simulate backend behavior locally — without writing or deploying a backend.
 
-MockForge is a Dockerized developer tool for defining resources, generating REST APIs, creating realistic mock data, simulating backend behavior and inspecting frontend requests.
+MockEnd is a Dockerized developer tool for defining resources, generating REST APIs, creating realistic mock data, simulating backend behavior and inspecting frontend requests.
 
 ## ✨ Key Features
 
@@ -21,8 +21,8 @@ MockForge is a Dockerized developer tool for defining resources, generating REST
 - **Dynamic CRUD**: Automatic `GET`/`POST`/`PUT`/`PATCH`/`DELETE` routes with `ETag`/`If-Match` (`409` optimistic locking)
 - **Query & Relationships**: Filtering (`eq`, `ne`, `gt`, `lt`, `gte`, `lte`, `contains`), sorting, pagination, nested routes, and `?expand=`
 - **Custom Endpoints**: Define custom routes with `{param}` path matching, `{{uuid}}`/`{{now}}`/`{{body.*}}` templates, custom headers/delays, and a Live Test Panel
-- **Mock Data Generation & Portability**: Seeded fake data generator, bulk JSON import, CSV/JSON export, `.mockforge.json` project bundles, and OpenAPI 3.0.3 export
-- **Simulation & Chaos Engine**: Named scenarios, latency + jitter, seeded failure injection, rate limiting (`429`), empty-state simulation, and `X-MockForge-Scenario` header overrides
+- **Mock Data Generation & Portability**: Seeded fake data generator, bulk JSON import, CSV/JSON export, `.mockend.json` project bundles, and OpenAPI 3.0.3 export
+- **Simulation & Chaos Engine**: Named scenarios, latency + jitter, seeded failure injection, rate limiting (`429`), empty-state simulation, and `X-MockEnd-Scenario` header overrides
 - **Bearer Auth Guard**: Optional per-project `401 Unauthorized` Bearer token enforcement
 - **Request Inspector & Server Monitor**: Bounded non-blocking request log with header redaction, cURL export, 1-click replay, and live JVM memory/health dashboard
 - **Three Storage Modes**: Ephemeral (In-Memory), Persistent (SQLite WAL), or Hybrid
@@ -42,7 +42,7 @@ docker compose up -d
 open http://localhost:8080
 
 # Health check
-curl http://localhost:8080/_mockforge/health
+curl http://localhost:8080/_mockend/health
 ```
 
 ## 📋 Current Development Phase
@@ -61,7 +61,7 @@ See [docs/DEVELOPMENT_PHASES.md](docs/DEVELOPMENT_PHASES.md) for the complete ro
 
 ## 🏗️ Architecture
 
-MockForge is built as a **modular monolith** with two logical planes:
+MockEnd is built as a **modular monolith** with two logical planes:
 
 - **Management Plane**: Project configuration, resource schemas, data management
 - **Data Plane**: Dynamic request routing, CRUD handlers, simulation engine
@@ -83,7 +83,7 @@ MockForge is built as a **modular monolith** with two logical planes:
 ## 📦 Project Structure
 
 ```
-mockforge/
+mockend/
 ├── backend/           # Java Spring Boot application
 ├── frontend/          # React TypeScript SPA
 ├── docs/             # Documentation and ADRs
@@ -105,7 +105,7 @@ npm install
 npm run dev
 
 # Build Docker image
-docker build -t mockforge:local .
+docker build -t mockend:local .
 ```
 
 ## 🧪 Testing

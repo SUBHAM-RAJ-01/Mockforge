@@ -115,7 +115,7 @@ export function ScenariosManager({ projectId, onFeedback }: Props) {
             <h3>Simulation &amp; Chaos Scenarios</h3>
             <p className="muted">
               Simulate latency, random failures, rate limits, or empty states. Override per request with{' '}
-              <code>X-MockForge-Scenario: &lt;name&gt;</code>.
+              <code>X-MockEnd-Scenario: &lt;name&gt;</code>.
             </p>
           </div>
         </div>
@@ -351,7 +351,7 @@ export function ScenariosManager({ projectId, onFeedback }: Props) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <strong>{sc.name}</strong>
                     {sc.isDefault && <span className="status-badge status-running">ACTIVE</span>}
-                    <CopyButton value={`X-MockForge-Scenario: ${sc.name}`} label="Copy Header" />
+                    <CopyButton value={`X-MockEnd-Scenario: ${sc.name}`} label="Copy Header" />
                   </div>
                   <div className="inline-actions">
                     {!sc.isDefault && (

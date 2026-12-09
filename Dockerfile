@@ -1,4 +1,4 @@
-# MockForge Dockerfile
+# MockEnd Dockerfile
 # Multi-stage build for optimized production image
 
 # Stage 1: Build backend
@@ -33,34 +33,34 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN useradd --system --uid 10001 --create-home mockforge
+RUN useradd --system --uid 10001 --create-home mockend
 
 # Set working directory
-WORKDIR /opt/mockforge
+WORKDIR /opt/mockend
 
 # Create data directory
-RUN mkdir -p /var/lib/mockforge && \
-    chown -R mockforge:mockforge /opt/mockforge /var/lib/mockforge
+RUN mkdir -p /var/lib/mockend && \
+    chown -R mockend:mockend /opt/mockend /var/lib/mockend
 
 # Copy built artifacts
-COPY --from=backend-build --chown=mockforge:mockforge \
+COPY --from=backend-build --chown=mockend:mockend \
     /workspace/backend/target/*.jar ./app.jar
 
-COPY --from=frontend-build --chown=mockforge:mockforge \
+COPY --from=frontend-build --chown=mockend:mockend \
     /workspace/frontend/dist ./static
 
 # Switch to non-root user
-USER mockforge
+USER mockend
 
 # Environment variables
-ENV MOCKFORGE_HOME=/var/lib/mockforge \
-    MOCKFORGE_PORT=8080 \
-    MOCKFORGE_BIND_ADDRESS=0.0.0.0 \
+ENV MOCKEND_HOME=/var/lib/mockend \
+    MOCKEND_PORT=8080 \
+    MOCKEND_BIND_ADDRESS=0.0.0.0 \
     JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+UseG1GC"
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
-    CMD curl -f http://localhost:8080/_mockforge/health || exit 1
+    CMD curl -f http://localhost:8080/_mockend/health || exit 1
 
 # Expose port
 EXPOSE 8080

@@ -12,7 +12,7 @@ const TOUR_STEPS: TourStep[] = [
     badge: '1 / 5 · Projects',
     title: 'Set Base Path Prefix & Storage',
     body: 'Create a project with a base path prefix like /api/v1. Resource slugs are appended automatically (e.g. /api/v1/users). Choose PERSISTENT (SQLite), EPHEMERAL (in-memory), or HYBRID.',
-    tip: 'Tip: Use "Import .mockforge.json" to load a workspace bundle shared by a teammate.',
+    tip: 'Tip: Use "Import .mockend.json" to load a workspace bundle shared by a teammate.',
   },
   {
     badge: '2 / 5 · Resources & Publish',
@@ -33,7 +33,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     badge: '5 / 5 · Portability & Health',
     title: 'Export Bundles, OpenAPI & Monitor',
-    body: 'Click Export JSON inside a workspace to download a .mockforge.json file, or OpenAPI 3.0 for Swagger/Postman. Visit Server in the top bar for live JVM memory and uptime.',
+    body: 'Click Export JSON inside a workspace to download a .mockend.json file, or OpenAPI 3.0 for Swagger/Postman. Visit Server in the top bar for live JVM memory and uptime.',
   },
 ];
 
@@ -57,7 +57,7 @@ export function GuidedTour({ open, onClose }: Props) {
   };
 
   return (
-    <div className="tour-backdrop" role="dialog" aria-modal="true" aria-label="MockForge Guided Tour">
+    <div className="tour-backdrop" role="dialog" aria-modal="true" aria-label="MockEnd Guided Tour">
       <div className="panel tour-modal">
         <div className="panel-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

@@ -1,38 +1,38 @@
 version: '3.9'
 
 services:
-  mockforge:
+  mockend:
     build:
       context: .
       dockerfile: Dockerfile
-    image: mockforge:local
-    container_name: mockforge
+    image: mockend:local
+    container_name: mockend
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      - MOCKFORGE_HOME=/var/lib/mockforge
-      - MOCKFORGE_PORT=8080
-      - MOCKFORGE_BIND_ADDRESS=0.0.0.0
-      - MOCKFORGE_LOG_LEVEL=INFO
-      - MOCKFORGE_CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+      - MOCKEND_HOME=/var/lib/mockend
+      - MOCKEND_PORT=8080
+      - MOCKEND_BIND_ADDRESS=0.0.0.0
+      - MOCKEND_LOG_LEVEL=INFO
+      - MOCKEND_CORS_ORIGINS=http://localhost:3000,http://localhost:5173
     volumes:
-      - mockforge-data:/var/lib/mockforge
+      - mockend-data:/var/lib/mockend
       - ./examples:/workspace/examples:ro
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/_mockforge/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8080/_mockend/health"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 20s
     networks:
-      - mockforge-network
+      - mockend-network
 
 volumes:
-  mockforge-data:
-    name: mockforge-data
+  mockend-data:
+    name: mockend-data
 
 networks:
-  mockforge-network:
-    name: mockforge-network
+  mockend-network:
+    name: mockend-network
     driver: bridge

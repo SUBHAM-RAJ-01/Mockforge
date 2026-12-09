@@ -22,7 +22,7 @@ import type {
 } from '@/types/api';
 
 export const apiClient = axios.create({
-  baseURL: '/_mockforge/v1',
+  baseURL: '/_mockend/v1',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -119,7 +119,7 @@ export const monitoringApi = {
   },
   getHealth: async (): Promise<{ status: string; timestamp: string }> => {
     const { data } = await axios.get<{ status: string; timestamp: string }>(
-      '/_mockforge/health',
+      '/_mockend/health',
     );
     return data;
   },

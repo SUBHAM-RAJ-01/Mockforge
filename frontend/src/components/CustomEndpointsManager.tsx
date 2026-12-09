@@ -28,7 +28,7 @@ export function CustomEndpointsManager({ projectId, basePath, projectStatus, onF
   const [statusCode, setStatusCode] = useState(200);
   const [delayMs, setDelayMs] = useState(0);
   const [description, setDescription] = useState('');
-  const [headersText, setHeadersText] = useState('{\n  "X-MockForge": "custom"\n}');
+  const [headersText, setHeadersText] = useState('{\n  "X-MockEnd": "custom"\n}');
   const [responseBody, setResponseBody] = useState(
     '{\n  "token": "{{uuid}}",\n  "issuedAt": "{{now}}",\n  "email": "{{body.email}}"\n}',
   );

@@ -33,7 +33,7 @@ export function ProjectsPage() {
       const json = JSON.parse(text) as Record<string, unknown>;
       importMutation.mutate(json);
     } catch {
-      setFormError('Invalid .mockforge.json file');
+      setFormError('Invalid .mockend.json file');
     } finally {
       e.target.value = '';
     }
@@ -94,18 +94,18 @@ export function ProjectsPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".json,.mockforge.json"
+            accept=".json,.mockend.json"
             style={{ display: 'none' }}
             onChange={handleImportFile}
           />
           <button
             type="button"
             className="btn btn-secondary"
-            title="Import a .mockforge.json bundle exported from any MockForge workspace"
+            title="Import a .mockend.json bundle exported from any MockEnd workspace"
             disabled={importMutation.isPending}
             onClick={() => fileInputRef.current?.click()}
           >
-            {importMutation.isPending ? 'Importing...' : 'Import .mockforge.json'}
+            {importMutation.isPending ? 'Importing...' : 'Import .mockend.json'}
           </button>
           <button
             type="button"
@@ -183,7 +183,7 @@ export function ProjectsPage() {
 
       {!isLoading && projects.length === 0 ? (
         <div className="panel empty-state">
-          <img src="/logo.png" alt="MockForge" className="empty-logo" />
+          <img src="/icon.png" alt="MockEnd" className="empty-logo" />
           <h3>No projects yet</h3>
           <p className="muted">Create a project to define resources, relationships, and mock data.</p>
         </div>

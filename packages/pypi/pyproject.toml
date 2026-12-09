@@ -3,14 +3,14 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mockforge-cli"
+name = "mockend-cli"
 version = "1.0.0"
-description = "CLI launcher for MockForge — Local-first API Mocking & Backend Simulation Platform"
+description = "CLI launcher for MockEnd — Local-first API Mocking & Backend Simulation Platform"
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 authors = [{ name = "SUBHAM-RAJ-01" }]
-keywords = ["mock", "api", "rest", "mock-server", "openapi", "chaos-testing", "mockforge"]
+keywords = ["mock", "api", "rest", "mock-server", "openapi", "chaos-testing", "mockend"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
@@ -24,7 +24,7 @@ Homepage = "https://github.com/SUBHAM-RAJ-01/Mockforge"
 Repository = "https://github.com/SUBHAM-RAJ-01/Mockforge"
 
 [project.scripts]
-mockforge = "mockforge_cli.cli:main"
+mockend = "mockend_cli.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

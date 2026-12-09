@@ -110,8 +110,8 @@ export function ProjectWorkspacePage() {
   const handleExportBundle = async () => {
     try {
       const bundle = await projectsApi.exportBundle(projectId);
-      downloadJson(bundle, `${project?.slug ?? 'project'}.mockforge.json`);
-      showToast({ type: 'success', text: 'Exported .mockforge.json bundle.' });
+      downloadJson(bundle, `${project?.slug ?? 'project'}.mockend.json`);
+      showToast({ type: 'success', text: 'Exported .mockend.json bundle.' });
     } catch (err) {
       showToast({ type: 'error', text: extractErrorMessage(err) });
     }

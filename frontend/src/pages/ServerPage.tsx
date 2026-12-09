@@ -40,7 +40,7 @@ export function ServerPage() {
       <div className="page-header">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <img src="/icon.png" alt="MockForge" className="page-icon" />
+            <img src="/icon.png" alt="MockEnd" className="page-icon" />
             <h2>Server Monitor</h2>
           </div>
           <p className="muted">Live JVM &amp; runtime metrics — refreshes every 5 seconds.</p>
@@ -141,7 +141,7 @@ export function ServerPage() {
                 </tr>
                 <tr>
                   <td className="muted">Management Base</td>
-                  <td><code>{RUNTIME_ORIGIN}/_mockforge</code></td>
+                  <td><code>{RUNTIME_ORIGIN}/_mockend</code></td>
                 </tr>
               </tbody>
             </table>
@@ -152,9 +152,9 @@ export function ServerPage() {
             <h4 style={{ marginBottom: '12px' }}>Management Endpoints</h4>
             <div className="endpoint-links">
               {[
-                { label: 'Health', path: '/_mockforge/health' },
-                { label: 'Ready', path: '/_mockforge/ready' },
-                { label: 'Diagnostics', path: '/_mockforge/diagnostics' },
+                { label: 'Health', path: '/_mockend/health' },
+                { label: 'Ready', path: '/_mockend/ready' },
+                { label: 'Diagnostics', path: '/_mockend/diagnostics' },
               ].map(({ path }) => (
                 <div key={path} className="endpoint-link-row">
                   <code>GET {path}</code>

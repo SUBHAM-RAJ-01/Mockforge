@@ -46,7 +46,7 @@ function renderWithProviders(ui: React.ReactElement) {
   );
 }
 
-describe('MockForge Dashboard UI', () => {
+describe('MockEnd Dashboard UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

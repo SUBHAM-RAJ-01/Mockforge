@@ -1,10 +1,10 @@
 {
-  "name": "mockforge-cli",
+  "name": "mockend-cli",
   "version": "1.0.0",
-  "description": "CLI launcher for MockForge — Local-first API Mocking & Backend Simulation Platform",
-  "main": "bin/mockforge.js",
+  "description": "CLI launcher for MockEnd — Local-first API Mocking & Backend Simulation Platform",
+  "main": "bin/mockend.js",
   "bin": {
-    "mockforge": "bin/mockforge.js"
+    "mockend": "bin/mockend.js"
   },
   "files": [
     "bin/",
@@ -17,7 +17,7 @@
     "mock-server",
     "openapi",
     "chaos-testing",
-    "mockforge"
+    "mockend"
   ],
   "author": "SUBHAM-RAJ-01",
   "license": "MIT",
