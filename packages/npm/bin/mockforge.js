@@ -5,6 +5,7 @@ const { spawn, execSync } = require('child_process');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
+const net = require('net');
 const os = require('os');
 const path = require('path');
 
@@ -20,18 +21,22 @@ function printHelp() {
 MockForge CLI v${VERSION} — Local-first API Mocking & Simulation Platform
 
 Usage:
-  mockforge start [options]
-  mockforge --version
-  mockforge --help
+  mockforge [start] [options]   Start the MockForge server (default)
+  mockforge status [options]    Check if MockForge is running & show stats
+  mockforge --version           Print CLI version
+  mockforge --help              Show this help message
 
 Options:
-  -p, --port <port>     Port to run MockForge on (default: 8080)
-  -d, --home <dir>      Data directory for SQLite DB (default: ~/.mockforge/data)
+  -p, --port <port>     Port to listen on (default: 8080)
+  -d, --home <dir>      SQLite data directory (default: ~/.mockforge/data)
       --jar <path>      Path to local mockforge-backend-${VERSION}.jar
       --docker          Run via Docker instead of local Java 21
       --no-open         Do not open the browser automatically
-  -v, --version         Print CLI version
-  -h, --help            Show this help message
+
+Examples:
+  mockforge start
+  mockforge start --port 9090 --no-open
+  mockforge status --port 8080
 `);
 }
 
@@ -52,8 +57,8 @@ function parseArgs(argv) {
       opts.command = 'help';
     } else if (a === '--version' || a === '-v') {
       opts.command = 'version';
-    } else if (a === 'start') {
-      opts.command = 'start';
+    } else if (a === 'start' || a === 'status') {
+      opts.command = a;
     } else if ((a === '--port' || a === '-p') && args[i + 1]) {
       opts.port = args[++i];
     } else if ((a === '--home' || a === '-d') && args[i + 1]) {
@@ -64,9 +69,45 @@ function parseArgs(argv) {
       opts.docker = true;
     } else if (a === '--no-open') {
       opts.open = false;
+    } else {
+      console.error(`Unknown option or command: ${a}`);
+      printHelp();
+      process.exit(1);
     }
   }
   return opts;
+}
+
+function isPortInUse(port) {
+  return new Promise((resolve) => {
+    const tester = net
+      .createServer()
+      .once('error', () => resolve(true))
+      .once('listening', () => tester.close(() => resolve(false)))
+      .listen(Number(port), '127.0.0.1');
+  });
+}
+
+function httpGetJson(url) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, { timeout: 2000 }, (res) => {
+      let raw = '';
+      res.on('data', (c) => (raw += c));
+      res.on('end', () => {
+        if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`));
+        try {
+          resolve(JSON.parse(raw));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('timeout'));
+    });
+  });
 }
 
 function openBrowser(url) {
@@ -80,7 +121,7 @@ function openBrowser(url) {
       spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
     }
   } catch {
-    // Non-fatal if headless
+    // Non-fatal in headless environments
   }
 }
 
@@ -95,7 +136,7 @@ function downloadFile(url, dest) {
             return get(res.headers.location, redirects + 1);
           }
           if (res.statusCode !== 200) {
-            return reject(new Error(`Download failed with HTTP ${res.statusCode} from ${targetUrl}`));
+            return reject(new Error(`Download failed (HTTP ${res.statusCode}) from ${targetUrl}`));
           }
           const file = fs.createWriteStream(dest);
           res.pipe(file);
@@ -108,17 +149,24 @@ function downloadFile(url, dest) {
   });
 }
 
-function waitForHealth(port, onReady) {
+function waitForReady(port, shouldOpen) {
+  const url = `http://localhost:${port}`;
   const start = Date.now();
   const timer = setInterval(() => {
-    if (Date.now() - start > 45000) {
+    if (Date.now() - start > 60000) {
       clearInterval(timer);
       return;
     }
-    const req = http.get(`http://localhost:${port}/_mockforge/health`, (res) => {
+    const req = http.get(`${url}/_mockforge/health`, (res) => {
       if (res.statusCode === 200) {
         clearInterval(timer);
-        onReady();
+        console.log('');
+        console.log(`✓ MockForge v${VERSION} is running!`);
+        console.log(`  Dashboard : ${url}`);
+        console.log(`  Health    : ${url}/_mockforge/health`);
+        console.log(`  Press Ctrl+C to stop`);
+        console.log('');
+        if (shouldOpen) openBrowser(url);
       }
       res.resume();
     });
@@ -135,15 +183,45 @@ function checkJava() {
   }
 }
 
+async function runStatus(port) {
+  const base = `http://localhost:${port}`;
+  try {
+    const health = await httpGetJson(`${base}/_mockforge/health`);
+    const stats = await httpGetJson(`${base}/_mockforge/v1/monitor/stats`).catch(() => null);
+    console.log(`MockForge Status : ${health.status || 'UP'} (${base})`);
+    if (stats) {
+      const sec = Math.floor((stats.uptimeMs || 0) / 1000);
+      console.log(`  Uptime          : ${sec}s`);
+      console.log(`  Running Projects: ${stats.runningProjects} / ${stats.totalProjects}`);
+      console.log(`  Active Routes   : ${stats.activeSnapshots} snapshot(s)`);
+      console.log(`  JVM Heap        : ${stats.heapUsedMb} MB / ${stats.heapMaxMb} MB (${stats.heapPercent}%)`);
+    }
+  } catch {
+    console.log(`MockForge is not running on port ${port}.`);
+    console.log(`Start it with: mockforge start --port ${port}`);
+    process.exit(1);
+  }
+}
+
 async function run() {
   const opts = parseArgs(process.argv);
   if (opts.command === 'help') return printHelp();
   if (opts.command === 'version') return console.log(`mockforge-cli v${VERSION}`);
+  if (opts.command === 'status') return runStatus(opts.port);
 
   const url = `http://localhost:${opts.port}`;
+  if (await isPortInUse(opts.port)) {
+    console.error(`Error: Port ${opts.port} is already in use.`);
+    console.error(`Run "mockforge status --port ${opts.port}" or pass "--port <other>".`);
+    process.exit(1);
+  }
+
+  console.log(`Starting MockForge v${VERSION}...`);
+  console.log(`  Mode : ${opts.docker ? 'Docker' : 'Java JAR'}`);
+  console.log(`  Port : ${opts.port}`);
+  if (!opts.docker) console.log(`  Data : ${opts.home}`);
 
   if (opts.docker) {
-    console.log(`Starting MockForge via Docker on ${url}...`);
     const child = spawn(
       'docker',
       [
@@ -157,7 +235,7 @@ async function run() {
       ],
       { stdio: 'inherit' },
     );
-    if (opts.open) waitForHealth(opts.port, () => openBrowser(url));
+    waitForReady(opts.port, opts.open);
     child.on('exit', (code) => process.exit(code ?? 0));
     return;
   }
@@ -171,14 +249,12 @@ async function run() {
   const jarPath = opts.jar || cachedJar;
 
   if (!fs.existsSync(jarPath)) {
-    console.log(`Downloading MockForge v${VERSION} runtime JAR...`);
+    console.log(`Downloading runtime JAR (${DEFAULT_JAR_URL})...`);
     await downloadFile(DEFAULT_JAR_URL, jarPath);
-    console.log(`Saved to ${jarPath}`);
+    console.log(`Cached runtime JAR at ${jarPath}`);
   }
 
   fs.mkdirSync(opts.home, { recursive: true });
-  console.log(`Starting MockForge v${VERSION} at ${url} (data: ${opts.home})`);
-
   const child = spawn('java', ['-jar', jarPath], {
     stdio: 'inherit',
     env: {
@@ -188,12 +264,7 @@ async function run() {
     },
   });
 
-  if (opts.open) {
-    waitForHealth(opts.port, () => {
-      console.log(`MockForge is ready! Opening ${url}`);
-      openBrowser(url);
-    });
-  }
+  waitForReady(opts.port, opts.open);
 
   const forwardSignal = (sig) => child.kill(sig);
   process.on('SIGINT', forwardSignal);

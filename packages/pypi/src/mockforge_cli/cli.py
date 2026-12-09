@@ -1,6 +1,8 @@
 import argparse
+import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -21,18 +23,27 @@ DEFAULT_DOCKER_IMAGE = os.environ.get(
 )
 
 
-def wait_and_open(port: str, should_open: bool) -> None:
-    if not should_open:
-        return
+def is_port_in_use(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def wait_and_announce(port: str, should_open: bool) -> None:
     url = f"http://localhost:{port}"
     health_url = f"{url}/_mockforge/health"
-    deadline = time.time() + 45
+    deadline = time.time() + 60
     while time.time() < deadline:
         try:
             with urllib.request.urlopen(health_url, timeout=1.5) as resp:
                 if resp.status == 200:
-                    print(f"MockForge is ready! Opening {url}")
-                    webbrowser.open(url)
+                    print("")
+                    print(f"✓ MockForge v{__version__} is running!")
+                    print(f"  Dashboard : {url}")
+                    print(f"  Health    : {health_url}")
+                    print("  Press Ctrl+C to stop")
+                    print("")
+                    if should_open:
+                        webbrowser.open(url)
                     return
         except Exception:
             time.sleep(0.8)
@@ -40,11 +51,37 @@ def wait_and_open(port: str, should_open: bool) -> None:
 
 def download_jar(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading MockForge v{__version__} runtime JAR...")
+    print(f"Downloading runtime JAR ({url})...")
     req = urllib.request.Request(url, headers={"User-Agent": f"mockforge-cli/{__version__}"})
     with urllib.request.urlopen(req) as resp, open(dest, "wb") as out:
         shutil.copyfileobj(resp, out)
-    print(f"Saved to {dest}")
+    print(f"Cached runtime JAR at {dest}")
+
+
+def run_status(port: str) -> int:
+    base = f"http://localhost:{port}"
+    try:
+        with urllib.request.urlopen(f"{base}/_mockforge/health", timeout=2) as resp:
+            health = json.loads(resp.read().decode("utf-8"))
+        stats = None
+        try:
+            with urllib.request.urlopen(f"{base}/_mockforge/v1/monitor/stats", timeout=2) as sresp:
+                stats = json.loads(sresp.read().decode("utf-8"))
+        except Exception:
+            pass
+
+        print(f"MockForge Status : {health.get('status', 'UP')} ({base})")
+        if stats:
+            sec = int((stats.get("uptimeMs") or 0) // 1000)
+            print(f"  Uptime          : {sec}s")
+            print(f"  Running Projects: {stats.get('runningProjects')} / {stats.get('totalProjects')}")
+            print(f"  Active Routes   : {stats.get('activeSnapshots')} snapshot(s)")
+            print(f"  JVM Heap        : {stats.get('heapUsedMb')} MB / {stats.get('heapMaxMb')} MB ({stats.get('heapPercent')}%)")
+        return 0
+    except Exception:
+        print(f"MockForge is not running on port {port}.")
+        print(f"Start it with: mockforge start --port {port}")
+        return 1
 
 
 def main(argv=None) -> int:
@@ -55,7 +92,8 @@ def main(argv=None) -> int:
     parser.add_argument("-v", "--version", action="version", version=f"mockforge-cli v{__version__}")
 
     subparsers = parser.add_subparsers(dest="command")
-    start_p = subparsers.add_parser("start", help="Start the MockForge server")
+
+    start_p = subparsers.add_parser("start", help="Start the MockForge server (default)")
     start_p.add_argument("-p", "--port", default=os.environ.get("MOCKFORGE_PORT", "8080"), help="Port (default: 8080)")
     start_p.add_argument(
         "-d",
@@ -67,16 +105,30 @@ def main(argv=None) -> int:
     start_p.add_argument("--docker", action="store_true", help="Run via Docker instead of local Java 21")
     start_p.add_argument("--no-open", action="store_true", help="Do not open browser automatically")
 
+    status_p = subparsers.add_parser("status", help="Check if MockForge is running & show stats")
+    status_p.add_argument("-p", "--port", default=os.environ.get("MOCKFORGE_PORT", "8080"), help="Port (default: 8080)")
+
     args = parser.parse_args(argv)
     if args.command is None:
         args = parser.parse_args(["start"])
 
     port = str(args.port)
-    url = f"http://localhost:{port}"
+    if args.command == "status":
+        return run_status(port)
+
+    if is_port_in_use(int(port)):
+        print(f"Error: Port {port} is already in use.", file=sys.stderr)
+        print(f'Run "mockforge status --port {port}" or pass "--port <other>".', file=sys.stderr)
+        return 1
+
+    print(f"Starting MockForge v{__version__}...")
+    print(f"  Mode : {'Docker' if args.docker else 'Java JAR'}")
+    print(f"  Port : {port}")
+    if not args.docker:
+        print(f"  Data : {args.home}")
 
     if args.docker:
-        print(f"Starting MockForge via Docker on {url}...")
-        threading.Thread(target=wait_and_open, args=(port, not args.no_open), daemon=True).start()
+        threading.Thread(target=wait_and_announce, args=(port, not args.no_open), daemon=True).start()
         return subprocess.call(
             [
                 "docker",
@@ -102,13 +154,12 @@ def main(argv=None) -> int:
 
     home_dir = Path(args.home)
     home_dir.mkdir(parents=True, exist_ok=True)
-    print(f"Starting MockForge v{__version__} at {url} (data: {home_dir})")
 
     env = os.environ.copy()
     env["MOCKFORGE_PORT"] = port
     env["MOCKFORGE_HOME"] = str(home_dir)
 
-    threading.Thread(target=wait_and_open, args=(port, not args.no_open), daemon=True).start()
+    threading.Thread(target=wait_and_announce, args=(port, not args.no_open), daemon=True).start()
     try:
         return subprocess.call(["java", "-jar", str(jar_path)], env=env)
     except KeyboardInterrupt:
