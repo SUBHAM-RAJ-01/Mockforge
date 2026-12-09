@@ -2,10 +2,9 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { CopyButton } from '@/components/CopyButton';
 import type { CreateProjectRequest, StorageMode } from '@/types/api';
-
-const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 export function ProjectsPage() {
   const queryClient = useQueryClient();

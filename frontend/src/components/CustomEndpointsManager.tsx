@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { customEndpointsApi, extractErrorMessage } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { CopyButton } from '@/components/CopyButton';
 import type { CustomEndpoint, HttpMethod } from '@/types/api';
 
 const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 interface Props {
   projectId: string;

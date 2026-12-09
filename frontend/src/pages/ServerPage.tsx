@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { monitoringApi } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 
 function formatUptime(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -55,7 +56,7 @@ export function ServerPage() {
       {statsLoading && <div className="panel">Loading metrics…</div>}
       {statsError && (
         <div className="alert alert-error">
-          Cannot reach backend. Is the server running at http://localhost:8080?
+          Cannot reach backend. Is the server running at {RUNTIME_ORIGIN}?
         </div>
       )}
 
@@ -140,7 +141,7 @@ export function ServerPage() {
                 </tr>
                 <tr>
                   <td className="muted">Management Base</td>
-                  <td><code>http://localhost:8080/_mockforge</code></td>
+                  <td><code>{RUNTIME_ORIGIN}/_mockforge</code></td>
                 </tr>
               </tbody>
             </table>
@@ -158,7 +159,7 @@ export function ServerPage() {
                 <div key={path} className="endpoint-link-row">
                   <code>GET {path}</code>
                   <a
-                    href={`http://localhost:8080${path}`}
+                    href={`${RUNTIME_ORIGIN}${path}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn btn-secondary btn-sm"

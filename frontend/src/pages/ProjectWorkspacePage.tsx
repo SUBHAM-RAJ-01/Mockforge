@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, projectsApi, resourcesApi } from '@/api/client';
-
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { CopyButton } from '@/components/CopyButton';
 import { CustomEndpointsManager } from '@/components/CustomEndpointsManager';
 import { DataManager } from '@/components/DataManager';
@@ -12,8 +12,6 @@ import { ResourceSchemaBuilder } from '@/components/ResourceSchemaBuilder';
 import { ScenariosManager } from '@/components/ScenariosManager';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import type { StorageMode } from '@/types/api';
-
-const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 export function ProjectWorkspacePage() {
   const { projectId = '' } = useParams();

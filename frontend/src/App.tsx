@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import { monitoringApi } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { GuidedTour } from '@/components/GuidedTour';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProjectWorkspacePage } from '@/pages/ProjectWorkspacePage';
@@ -73,17 +74,17 @@ export function AppRoutes() {
       <footer className="app-footer">
         <div className="footer-brand">
           <img src="/logo.png" alt="MockForge" className="footer-logo" />
-          <span className="muted">v0.1.0-SNAPSHOT</span>
+          <span className="muted">v1.0.0</span>
         </div>
 
         <div className="footer-links">
           <Link to="/server" className="footer-status" title="View live server metrics">
             <span className={`status-dot ${health?.status === 'UP' ? 'dot-up' : 'dot-down'}`} />
-            <span>Runtime: http://localhost:8080</span>
+            <span>Runtime: {RUNTIME_ORIGIN}</span>
           </Link>
           <Link to="/">Projects</Link>
           <Link to="/server">Monitor</Link>
-          <a href="http://localhost:8080/_mockforge/health" target="_blank" rel="noopener noreferrer">
+          <a href={`${RUNTIME_ORIGIN}/_mockforge/health`} target="_blank" rel="noopener noreferrer">
             Health JSON
           </a>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTourOpen(true)}>

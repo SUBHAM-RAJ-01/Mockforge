@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, relationshipsApi } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { CopyButton } from '@/components/CopyButton';
 import { RELATION_TYPES, type RelationType, type Resource } from '@/types/api';
-
-const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 interface RelationshipsManagerProps {
   projectId: string;

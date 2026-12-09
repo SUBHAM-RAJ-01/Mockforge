@@ -14,7 +14,7 @@
 
     <groupId>com.mockforge</groupId>
     <artifactId>mockforge-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>MockForge Backend</name>
     <description>Local-first API Mocking &amp; Backend Simulation Platform</description>
 

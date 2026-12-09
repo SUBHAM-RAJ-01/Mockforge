@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { extractErrorMessage, resourcesApi } from '@/api/client';
+import { RUNTIME_ORIGIN } from '@/api/runtime';
 import { CopyButton } from '@/components/CopyButton';
 import {
   FIELD_TYPES,
@@ -8,8 +9,6 @@ import {
   type FieldType,
   type Resource,
 } from '@/types/api';
-
-const RUNTIME_ORIGIN = 'http://localhost:8080';
 
 interface EditableField {
   name: string;

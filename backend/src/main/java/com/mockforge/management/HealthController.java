@@ -61,7 +61,7 @@ public class HealthController {
     public ResponseEntity<Map<String, Object>> diagnostics() {
         return ResponseEntity.ok(Map.of(
             "application", applicationName,
-            "version", "0.1.0-SNAPSHOT",
+            "version", "1.0.0",
             "javaVersion", System.getProperty("java.version"),
             "mockForgeHome", mockForgeHome,
             "timestamp", LocalDateTime.now().toString()

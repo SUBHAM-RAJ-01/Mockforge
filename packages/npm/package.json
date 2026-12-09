@@ -1,0 +1,32 @@
+{
+  "name": "mockforge-cli",
+  "version": "1.0.0",
+  "description": "CLI launcher for MockForge — Local-first API Mocking & Backend Simulation Platform",
+  "main": "bin/mockforge.js",
+  "bin": {
+    "mockforge": "bin/mockforge.js"
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "keywords": [
+    "mock",
+    "api",
+    "rest",
+    "mock-server",
+    "openapi",
+    "chaos-testing",
+    "mockforge"
+  ],
+  "author": "SUBHAM-RAJ-01",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SUBHAM-RAJ-01/Mockforge.git"
+  },
+  "homepage": "https://github.com/SUBHAM-RAJ-01/Mockforge#readme",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
