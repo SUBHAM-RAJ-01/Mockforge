@@ -9,12 +9,13 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
+const JAR_VERSION = '1.0.0';
 const DEFAULT_JAR_URL =
   process.env.MOCKEND_JAR_URL ||
-  `https://github.com/SUBHAM-RAJ-01/Mockforge/releases/download/v${VERSION}/mockend-backend-${VERSION}.jar`;
+  `https://github.com/SUBHAM-RAJ-01/Mockforge/releases/download/v${JAR_VERSION}/mockend-backend-${JAR_VERSION}.jar`;
 const DEFAULT_DOCKER_IMAGE =
-  process.env.MOCKEND_DOCKER_IMAGE || `ghcr.io/subham-raj-01/mockend:${VERSION}`;
+  process.env.MOCKEND_DOCKER_IMAGE || `ghcr.io/subham-raj-01/mockend:${JAR_VERSION}`;
 
 function printHelp() {
   console.log(`
@@ -245,7 +246,7 @@ async function run() {
     process.exit(1);
   }
 
-  const cachedJar = path.join(os.homedir(), '.mockend', `mockend-backend-${VERSION}.jar`);
+  const cachedJar = path.join(os.homedir(), '.mockend', `mockend-backend-${JAR_VERSION}.jar`);
   const jarPath = opts.jar || cachedJar;
 
   if (!fs.existsSync(jarPath)) {

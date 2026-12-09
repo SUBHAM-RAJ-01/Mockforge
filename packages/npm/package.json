@@ -1,10 +1,11 @@
 {
   "name": "mockend-cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CLI launcher for MockEnd — Local-first API Mocking & Backend Simulation Platform",
   "main": "bin/mockend.js",
   "bin": {
-    "mockend": "bin/mockend.js"
+    "mockend": "./bin/mockend.js",
+    "mockend-cli": "./bin/mockend.js"
   },
   "files": [
     "bin/",
@@ -23,7 +24,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SUBHAM-RAJ-01/Mockforge.git"
+    "url": "git+https://github.com/SUBHAM-RAJ-01/Mockforge.git"
   },
   "homepage": "https://github.com/SUBHAM-RAJ-01/Mockforge#readme",
   "engines": {
